@@ -5,17 +5,17 @@ Episodic few-shot dataset for MIC CSVs (curated_mic or chembl36_mic).
 Mirrors FSMolEpisodeDataset so both PTN and CrossAttentionProtoNet
 can train on MIC data by swapping one argument.
 
-Usage — curated_mic
+Usage - curated_mic
 -------------------
 store = MicAssayStore("data/custom/curated_mic_assays_balanced.csv")
 train_ids, val_ids, _ = load_mic_split("data/custom/mic_splits.json", split="A")
 
-Usage — chembl36_mic
+Usage - chembl36_mic
 --------------------
 store = MicAssayStore(
     "data/custom/chembl36_curated.csv",
     assay_col="group", label_col="target_transformed",
-    label_threshold=6.0,        # pMIC >= 6  →  potent (MIC <= 1 µM)
+    label_threshold=6.0,        # pMIC >= 6  ->  potent (MIC <= 1 µM)
     filter_col="standard_type", filter_val="MIC",
 )
 train_ids, val_ids, _ = load_mic_split("data/custom/mic_splits_chembl36.json", split="A")
@@ -41,7 +41,7 @@ MIN_ASSAY_SIZE = 32
 
 
 # =============================================================================
-# ASSAY STORE  — pre-loads all balanced assays from CSV into RAM
+# ASSAY STORE  - pre-loads all balanced assays from CSV into RAM
 # =============================================================================
 
 class MicAssayStore:
@@ -53,14 +53,14 @@ class MicAssayStore:
     csv_path        : path to the CSV file
     min_size        : minimum molecules per assay (default 32)
     assay_col       : column containing assay/group identifier
-                      curated_mic → "assay_chembl_id"
-                      chembl36_mic → "group"
+                      curated_mic -> "assay_chembl_id"
+                      chembl36_mic -> "group"
     smiles_col      : column containing SMILES strings
     label_col       : column containing activity labels
-                      curated_mic → "is_potent" (already binary 0/1)
-                      chembl36_mic → "target_transformed" (pMIC, continuous)
+                      curated_mic -> "is_potent" (already binary 0/1)
+                      chembl36_mic -> "target_transformed" (pMIC, continuous)
     label_threshold : if set, binarize label as (label >= threshold)
-                      use 6.0 for chembl36 pMIC (MIC <= 1 µM → potent)
+                      use 6.0 for chembl36 pMIC (MIC <= 1 µM -> potent)
     filter_col      : optional pre-filter column (e.g. "standard_type")
     filter_val      : value to keep in filter_col (e.g. "MIC")
     """
@@ -273,7 +273,7 @@ class MicEpisodeDataset(Dataset):
         store:               MicAssayStore (shared, created once at startup)
         assay_ids:           list of assay_chembl_id strings for this split
         n_episodes_per_epoch: virtual epoch length (episodes sampled with replacement)
-        n_support:           int or list[int] — support set size per episode
+        n_support:           int or list[int] - support set size per episode
         n_query:             query set size per episode
         training_split:      "random" | "scaffold" | "similarity"
         use_binary_labels:   always True for MIC (pre-binarised is_potent)
@@ -309,7 +309,7 @@ class MicEpisodeDataset(Dataset):
               f"n_support={n_sup_str}, training_split={training_split}")
 
     def refresh_pool(self, verbose: bool = False) -> None:
-        pass  # no-op — assays are always in RAM
+        pass  # no-op - assays are always in RAM
 
     def __len__(self) -> int:
         return self.n_episodes
@@ -328,4 +328,4 @@ class MicEpisodeDataset(Dataset):
         raise RuntimeError(
             "Could not sample a valid MIC episode after 200 attempts. With "
             "skip-don't-shrink the support size is exact, so n_support must be small "
-            "enough for some assays to serve it (TASKS.md 2.12.6).")
+            "enough for some assays to serve it.")

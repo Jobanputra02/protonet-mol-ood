@@ -175,7 +175,7 @@ def a3_signature():
                if "quer" in p and "label" in p]
         assert not bad, f"{meth} takes a query-label argument: {bad}"
     # compute_loss_batched is the only method that may see query labels, and it must
-    # not pass them into the forward call — they may only build the BCE target.
+    # not pass them into the forward call - they may only build the BCE target.
     src = inspect.getsource(CrossAttentionProtoNet.compute_loss_batched)
     i = src.index("_forward_logits_batched")
     call = src[i:src.index(")", i) + 1]

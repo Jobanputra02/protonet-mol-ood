@@ -5,7 +5,7 @@ Label statistics and thresholding feasibility  -  measurements M1, M2, M7, M17.
 ONE QUESTION: for each dataset, can we binarise the activity labels sensibly, and how
 many usable few-shot tasks survive if we do?
 
-This is the evidence base for TASKS.md section 4 (thresholding) and section 5 (sampling).
+This is the evidence base for the thresholding and sampling decisions.
 Nothing here trains anything; it reads raw data only.
 
 Produces five tables per dataset:
@@ -22,7 +22,7 @@ Produces five tables per dataset:
   T3  ACTIVE FRACTION PER ASSAY (M2)
       Distribution of the per-assay active fraction under each thresholding rule.
       Answers "how balanced is the dataset", and tells us whether proportional support
-      sampling (TASKS.md 5.3) differs much from 50/50 in practice.
+      sampling differs much from 50/50 in practice.
 
   T4  THRESHOLD FEASIBILITY
       Per assay, the median p-value and whether it falls inside the allowed window.
@@ -69,7 +69,6 @@ CHUNK = 500_000
 # A p-scale value (pChEMBL, pMIC, pXC50) is "higher = more active". A percent-inhibition
 # value is also "higher = more active" but lives on a 0-100 scale where the [4,6] window
 # is meaningless, so it gets a plain median.
-#
 # target_transformed_type tells us which scale a chembl36 row is on. Only the p-scale
 # transforms are comparable; `log10_transformed` is the raw log10 of the concentration,
 # so it points the WRONG WAY, and `standard_value` is the raw measurement.
@@ -181,7 +180,7 @@ def analyse_chembl36(out):
                 scale_acc[k].append(g[["_v", "pchembl_value"]])
 
         # p-scale rows only, keyed by (assay, standard_type) - the task definition
-        # recommended in TASKS.md 3.3: one task has one unit and one threshold rule.
+        # one task has one unit and one threshold rule.
         m_p = tt.isin(P_SCALE_TRANSFORMS) & val.notna() & ~st.isin(NON_ACTIVITY_TYPES)
         if m_p.any():
             sub = ch.loc[m_p, ["assay_chembl_id"]].assign(_st=st[m_p], _v=val[m_p])

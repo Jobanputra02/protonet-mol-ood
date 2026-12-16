@@ -1,7 +1,7 @@
 """
 Validate a Condor submit grid before spending GPU hours.
 
-For every row — active AND commented-out — this:
+For every row - active AND commented-out - this:
   1. parses it against the `queue ... from (...)` header (arity check),
   2. runs the real entry point with --dry_run, which resolves the whole config and
      constructs the model, so an invalid architecture fails in seconds,

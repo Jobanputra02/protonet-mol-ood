@@ -167,7 +167,7 @@ def main():
         check(f"reload + eval [{tag}]", _reload_eval(tag))
 
     def t_attention_used():
-        """Guard for TASKS.md 2.7: eval must route through MLP_F + attention and must
+        """Guard: eval must route through MLP_F + attention and must
         use the support labels."""
         from config import FSMOL_TEST
         from data import load_fsmol_split

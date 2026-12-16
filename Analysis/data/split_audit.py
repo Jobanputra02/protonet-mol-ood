@@ -21,11 +21,11 @@ Three things, all from `curated_mic_assays_balanced.csv` + `mic_splits.json`:
       histogram and what alternative pivots would give.
 
   QUALIFYING COUNTS.  The split sizes recorded in mic_splits.json count *all* assays.
-      TASKS.md 4.6.5 showed only 1,302 of 2,323 curated_mic assays can form a balanced
+      Only 1,302 of 2,323 curated_mic assays can form a balanced
       support set at n=16 (and 376 at n=32). So the usable size of each split is much
       smaller than its nominal size. This recomputes it per split.
 
-Labels: the adaptive per-assay rule from TASKS.md 4.7.7 (median pMIC, window [4,6] -
+Labels: the adaptive per-assay rule (median pMIC, window [4,6] -
 curated_mic targets are whole bacteria, not enzymes - with FS-Mol's fixed-5.0 fallback).
 Pass --fixed to use the shipped is_potent column instead, for comparison.
 
@@ -52,7 +52,7 @@ WINDOW = (4.0, 6.0)       # curated_mic targets are bacteria -> non-enzyme windo
 
 
 def adaptive_labels(v):
-    """TASKS.md 4.7.7: per-assay median, window [4,6], fixed-5.0 fallback."""
+    """Per-assay median, window [4,6], fixed-5.0 fallback."""
     med = float(np.median(v))
     thr = med if WINDOW[0] <= med <= WINDOW[1] else 5.0
     return (v >= thr).astype(int)

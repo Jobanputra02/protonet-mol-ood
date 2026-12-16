@@ -94,7 +94,7 @@ def _build_encoder(train_files: list[str]):
 if __name__ == "__main__":
     # This script is configured by the CONFIG block above, not by flags. Without this
     # guard an unrecognised argument is silently ignored and a full FS-Mol training run
-    # starts anyway — on the cluster that burns a job slot before anyone notices.
+    # starts anyway - on the cluster that burns a job slot before anyone notices.
     # main_ptn.py and main_attention.py are the flag-driven entry points.
     import argparse as _argparse
     _argparse.ArgumentParser(

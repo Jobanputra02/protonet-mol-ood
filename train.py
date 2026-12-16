@@ -1,4 +1,4 @@
-﻿"""
+"""
 Training Loop: FS-Mol Pretraining
 ==================================
 Epoch-based training with gradient accumulation matching the FS-Mol paper protocol:
@@ -22,7 +22,8 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 import numpy as np
 from model import (PrototypicalNetworkRegression, PrototypicalNetworkClassification,
-                   ECFPEncoder, FSMolGNNEncoder)
+                   ECFPEncoder, FSMolGNNEncoder, _encode_many)
+from sklearn.metrics import average_precision_score
 from data import FSMolEpisodeDataset, FSMolGraphEpisodeDataset, graph_episode_collate
 
 
@@ -153,6 +154,42 @@ def _batch_to_device(batch, device):
 # CLASSIFICATION TRAINING
 # =============================================================================
 
+def _val_dauprc_mahalanobis(model, sup_in, sup_lbl, qry_in, qry_lbl) -> list[float]:
+    """Per-episode PN-M delta AUPRC, matching the FS-Mol evaluation protocol.
+
+    The batched training head is Euclidean-only (model._pn_head_batched), so PN-M has to
+    be computed per episode. The encoder runs ONCE per batch via _encode_many and the
+    per-episode loop then works on embeddings, which keeps the cost to a 2x matrix
+    inverse per episode: negligible against the 200 val episodes per epoch.
+
+    Works for both model types because PrototypicalNetworkClassification and
+    CrossAttentionProtoNet expose the same predict_from_embeddings(distance=...) API.
+    For the context model this correctly re-runs MLP_F + attention, since labels are
+    needed at attention time and cannot be factored out.
+    """
+    core = model.module if hasattr(model, "module") else model
+    B, n_sup = sup_lbl.shape
+    n_qry = qry_lbl.shape[1]
+    sup_enc = _encode_many(core.encoder, sup_in, B, n_sup)
+    qry_enc = _encode_many(core.encoder, qry_in, B, n_qry)
+    out: list[float] = []
+    for b in range(B):
+        yb = (qry_lbl[b] > 0.5).long().detach().cpu().numpy()
+        # Degenerate episodes have no defined AUPRC.
+        if not 0 < int(yb.sum()) < len(yb):
+            continue
+        sl = sup_lbl[b]
+        if not (0 < int((sl > 0.5).sum()) < sl.numel()):
+            continue
+        p = core.predict_from_embeddings(sup_enc[b].float(), sl,
+                                        qry_enc[b].float(), distance="mahalanobis")
+        pn = p.float().detach().cpu().numpy()
+        if not np.all(np.isfinite(pn)):
+            continue
+        out.append(float(average_precision_score(yb, pn)) - float(yb.mean()))
+    return out
+
+
 def pretrain_classification(
     encoder,
     train_assays,          # list[str] file paths OR pre-built Dataset (e.g. MicEpisodeDataset)
@@ -170,16 +207,28 @@ def pretrain_classification(
     train_distance: str = "euclidean",  # "euclidean" | "mahalanobis" (FS-Mol paper default)
     model=None,                        # if None, build PrototypicalNetworkClassification(encoder)
     model_config: dict | None = None,  # extra config saved in checkpoint (e.g. context model args)
-    # ── Optimisation stability (TASKS.md §2.8) ────────────────────────────────
+    # -- Optimisation stability --------------------------------
     # Defaults reproduce the previous behaviour exactly: no warmup, clip at 10.0,
-    # one LR for every parameter. Attention models are the reason these exist —
+    # one LR for every parameter. Attention models are the reason these exist -
     # CrossAttentionProtoNet diverged (BCE ≈ 6.4) on curated_mic splits C and D at
     # lr=1e-3 while the plain PTN trained fine on the same episodes.
     warmup_steps: int = 0,             # linear LR warmup over this many optimizer steps
     grad_clip: float = 10.0,           # max grad-norm; <= 0 disables clipping
     lr_attn: float | None = None,      # separate LR for non-encoder params (attention,
                                        # MLP_F, label embeddings); None = use `lr`
+    # -- Model selection head -------------------------------
+    # Which head's val delta AUPRC drives checkpointing and early stopping.
+    #   "mahalanobis"  PN-M, the FS-Mol evaluation protocol head and the head that
+    #                  discriminates between configurations. The default.
+    #   "euclidean"    PN-E, matching the training distance. Legacy behaviour; this is
+    #                  what every run before 2026-11-26 used.
+    # Both are logged every epoch regardless. They are NEVER averaged: PN-E and PN-M are
+    # different estimators, so a mean of them is not a quantity anything measures.
+    val_select_head: str = "mahalanobis",
 ):
+    if val_select_head not in ("euclidean", "mahalanobis"):
+        raise ValueError(
+            f"val_select_head must be 'euclidean' or 'mahalanobis'; got {val_select_head!r}")
     """
     Epoch-based episodic training for PrototypicalNetworkClassification (BCE loss).
     Gradient accumulation over tasks_per_batch=16 episodes per optimizer step.
@@ -290,6 +339,7 @@ def pretrain_classification(
         # ------------------------------------------------------------------
         model.eval()
         val_dauprc_buf: list[float] = []
+        val_pnm_buf:    list[float] = []
         val_bce_buf:    list[float] = []
         with torch.no_grad():
             for vbatch in val_loader:
@@ -301,22 +351,29 @@ def pretrain_classification(
                 val_bce_buf.append(vloss.item())
                 if not np.isnan(vmet["delta_auprc"]):
                     val_dauprc_buf.append(vmet["delta_auprc"])
+                # PN-M, outside autocast: the covariance inverse runs in float32.
+                val_pnm_buf.extend(
+                    _val_dauprc_mahalanobis(model, vs_in, vs_lbl, vq_in, vq_lbl))
 
         train_dauprc = float(np.nanmean(epoch_dauprc_buf)) if epoch_dauprc_buf else float("nan")
         train_loss   = float(np.mean(epoch_loss_buf))       if epoch_loss_buf   else float("nan")
         val_dauprc   = float(np.mean(val_dauprc_buf))       if val_dauprc_buf   else float("nan")
+        val_pnm      = float(np.mean(val_pnm_buf))          if val_pnm_buf      else float("nan")
+        # Selection scalar. One head, never a blend of the two.
+        val_select   = val_pnm if val_select_head == "mahalanobis" else val_dauprc
 
         print(
             f"Epoch {epoch:3d}/{n_epochs} | Steps: {step} | "
             f"Train BCE: {train_loss:.4f} | Train dAUPRC: {train_dauprc:+.4f} | "
-            f"Val dAUPRC: {val_dauprc:+.4f}"
+            f"Val PN-E: {val_dauprc:+.4f} | Val PN-M: {val_pnm:+.4f} "
+            f"(selecting on {'PN-M' if val_select_head == 'mahalanobis' else 'PN-E'})"
         )
 
         # ------------------------------------------------------------------
         # Checkpoint + early stopping
         # ------------------------------------------------------------------
-        if val_dauprc > best_val_dauprc:
-            best_val_dauprc = val_dauprc
+        if val_select > best_val_dauprc:
+            best_val_dauprc = val_select
             no_improve      = 0
             saved_model_type = (model_config or {}).get("model_type", "classification")
             torch.save({
@@ -324,6 +381,9 @@ def pretrain_classification(
                 "model_state_dict":    model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "val_delta_auprc":     best_val_dauprc,
+                "val_select_head":     val_select_head,
+                "val_delta_auprc_pne": val_dauprc,
+                "val_delta_auprc_pnm": val_pnm,
                 "config": {
                     "model_type":      saved_model_type,
                     "n_support":       n_support,

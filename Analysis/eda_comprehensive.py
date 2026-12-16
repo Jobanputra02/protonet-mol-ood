@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Comprehensive EDA — all four datasets
+Comprehensive EDA - all four datasets
   1. FS-Mol
   2. DrugOOD (lbap_core ic50/ec50/ki/potency, scaffold split)
   3. curated_mic
@@ -59,7 +59,7 @@ except ImportError:
     HAS_UMAP = False
     print("[WARN] umap-learn not installed - UMAP skipped", flush=True)
 
-# ── Paths ───────────────────────────────────────────────────────────────────
+# -- Paths -------------------------------------------------------------------
 BASE        = Path("/netscratch/jobanputra/PTN")
 FSMOL_DIR   = BASE / "data/fsmol"
 DRUGOOD_DIR = BASE / "data/drugood"
@@ -71,9 +71,9 @@ OUT_HTML    = BASE / "Analysis/eda_report.html"
 t0 = time.time()
 print("=== EDA started ===", flush=True)
 
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 # HELPERS
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 
 PROP_COLS = ["mw","logp","hbd","hba","tpsa","rotbonds","arom","hac","fsp3","bertz","qed","rings"]
 PROP_LABELS = {
@@ -174,7 +174,7 @@ def fig_to_b64(fig):
     plt.close(fig)
     return base64.b64encode(buf.getvalue()).decode()
 
-# ── Plot helpers ─────────────────────────────────────────────────────────────
+# -- Plot helpers -------------------------------------------------------------
 
 def plot_prop_grid(df, title, color="#4878CF"):
     cols = PROP_COLS
@@ -218,7 +218,7 @@ def plot_qual_curve(pos_neg_list, title, color="#5a9e6f"):
         ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5,
                 f"{counts[s]:,}", ha="center", fontsize=8)
     ax.set_xlabel("n_support (pos=neg=k)"); ax.set_ylabel("qualifying assays")
-    ax.set_title(f"Qualification curve — {title}", fontsize=10)
+    ax.set_title(f"Qualification curve - {title}", fontsize=10)
     plt.tight_layout()
     return fig_to_b64(fig)
 
@@ -305,7 +305,7 @@ def summary_stats(sizes_arr):
         "p25": float(np.percentile(a,25)), "p75": float(np.percentile(a,75)),
     }
 
-# ── HTML helpers ──────────────────────────────────────────────────────────────
+# -- HTML helpers --------------------------------------------------------------
 
 def img(b64, alt=""):
     if b64 is None:
@@ -330,9 +330,9 @@ def h3(t):
     return f"<h3>{t}</h3>"
 
 
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 # 1. FS-MOL
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 print("\n[1/4] FS-Mol", flush=True)
 
 fsmol_assays = {}   # aid -> {smiles, labels, assay_type, regression, split}
@@ -356,7 +356,7 @@ for split in ("train", "valid", "test"):
                     smi = r.get("SMILES", "")
                     if smi:
                         fsmol_assays[aid]["smiles"].append(smi)
-                    # Property can be "1.0" or 1 — handle both
+                    # Property can be "1.0" or 1 - handle both
                     fsmol_assays[aid]["labels"].append(int(float(r.get("Property", 0))))
                     fsmol_assays[aid]["assay_type"].add(str(r.get("AssayType", "")))
                     reg = r.get("RegressionProperty")
@@ -385,7 +385,7 @@ all_atypes = Counter()
 for v in fsmol_assays.values():
     all_atypes.update(v["assay_type"])
 fsmol_atype_b64 = fig_bar(pd.Series(all_atypes).sort_values(ascending=False),
-                           "FS-Mol — Assay types", "#4878CF")
+                           "FS-Mol - Assay types", "#4878CF")
 
 # Size distribution
 fsmol_size_b64 = plot_size_dist(fsmol_sizes, "FS-Mol assay sizes")
@@ -397,7 +397,7 @@ fsmol_qual_b64 = plot_qual_curve(list(zip(fsmol_pos, fsmol_neg)), "FS-Mol")
 all_reg = [r for v in fsmol_assays.values() for r in v["regression"]]
 if all_reg:
     fsmol_reg_b64 = fig_hist(
-        all_reg, "FS-Mol — RegressionProperty (pIC50) distribution", "pIC50",
+        all_reg, "FS-Mol - RegressionProperty (pIC50) distribution", "pIC50",
         "#4878CF", vlines=[(6.0,"threshold=6","-.")]
     )
 else:
@@ -406,14 +406,14 @@ else:
 # Split distribution
 split_counts = Counter(v["split"] for v in fsmol_assays.values())
 fsmol_split_b64 = fig_bar(pd.Series(split_counts).sort_values(ascending=False),
-                           "FS-Mol — Assays per split", "#4878CF", ylabel="assays")
+                           "FS-Mol - Assays per split", "#4878CF", ylabel="assays")
 
 # Molecular properties (deduped SMILES)
 all_fsmol_smiles = [s for v in fsmol_assays.values() for s in v["smiles"]]
 print(f"  Properties on {len(all_fsmol_smiles):,} SMILES (deduped)...", flush=True)
 fsmol_prop_df = props_df(all_fsmol_smiles)
 print(f"  -> {len(fsmol_prop_df):,} unique valid molecules", flush=True)
-fsmol_prop_b64 = plot_prop_grid(fsmol_prop_df, "FS-Mol — Molecular Properties")
+fsmol_prop_b64 = plot_prop_grid(fsmol_prop_df, "FS-Mol - Molecular Properties")
 fsmol_stats["n_unique_mols"] = len(fsmol_prop_df)
 
 # Murcko scaffold diversity
@@ -431,7 +431,7 @@ print("  NN-Tanimoto...", flush=True)
 fsmol_fps_nn = [ecfp4(s) for s in np.random.choice(all_fsmol_smiles, min(8000, len(all_fsmol_smiles)), replace=False)]
 fsmol_fps_nn = [fp for fp in fsmol_fps_nn if fp is not None]
 fsmol_nn_sims = nn_tanimoto_dist(fsmol_fps_nn, n=5000)
-fsmol_nn_b64  = plot_nn_tanimoto({"FS-Mol": fsmol_nn_sims}, "FS-Mol — NN-Tanimoto distribution")
+fsmol_nn_b64  = plot_nn_tanimoto({"FS-Mol": fsmol_nn_sims}, "FS-Mol - NN-Tanimoto distribution")
 fsmol_stats["nn_tanimoto_mean"] = float(np.mean(fsmol_nn_sims)) if fsmol_nn_sims else 0
 
 # Activity cliffs
@@ -460,9 +460,9 @@ fsmol_umap_b64 = plot_umap(fps_to_mat(fps_fs), lbs_fs, "FS-Mol UMAP (50K, label)
 
 print(f"  FS-Mol done. {time.time()-t0:.0f}s", flush=True)
 
-# ════════════════════════════════════════════════════════════════════════════
-# 2. DrugOOD — all 4 endpoints
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
+# 2. DrugOOD - all 4 endpoints
+# ============================================================================
 print("\n[2/4] DrugOOD", flush=True)
 
 DO_EPS = ["lbap_core_ic50_scaffold", "lbap_core_ec50_scaffold",
@@ -520,26 +520,26 @@ for ep, df in drugood.items():
 
     # Split distribution
     sc = df["_split"].value_counts() if "_split" in df.columns else pd.Series()
-    drugood_split_b64s[short] = fig_bar(sc, f"DrugOOD {short} — split counts", color, ylabel="records")
+    drugood_split_b64s[short] = fig_bar(sc, f"DrugOOD {short} - split counts", color, ylabel="records")
 
     # pIC50 distribution
     if len(reg_vals):
         vls = [(reg_vals.mean(), f"μ={reg_vals.mean():.2f}", "--"),
                (np.median(reg_vals), f"med={np.median(reg_vals):.2f}", ":")]
-        drugood_pic50_b64s[short] = fig_hist(reg_vals, f"DrugOOD {short} — pIC50", "pIC50", color, vlines=vls)
+        drugood_pic50_b64s[short] = fig_hist(reg_vals, f"DrugOOD {short} - pIC50", "pIC50", color, vlines=vls)
 
     # Molecular properties (deduped)
     smiles = df["smiles"].dropna().tolist() if "smiles" in df.columns else []
     print(f"    properties {len(smiles):,}...", flush=True)
     pdf = props_df(smiles)
-    drugood_prop_b64s[short] = plot_prop_grid(pdf, f"DrugOOD {short} — Properties", color)
+    drugood_prop_b64s[short] = plot_prop_grid(pdf, f"DrugOOD {short} - Properties", color)
     drugood_ep_stats[short]["n_unique_mols"] = len(pdf)
 
     # NN-Tanimoto
     fps_nn = [ecfp4(s) for s in np.random.choice(smiles, min(6000,len(smiles)), replace=False)]
     fps_nn = [fp for fp in fps_nn if fp is not None]
     nn_sims = nn_tanimoto_dist(fps_nn, 4000)
-    drugood_nn_b64s[short] = plot_nn_tanimoto({short: nn_sims}, f"DrugOOD {short} — NN-Tanimoto")
+    drugood_nn_b64s[short] = plot_nn_tanimoto({short: nn_sims}, f"DrugOOD {short} - NN-Tanimoto")
     drugood_ep_stats[short]["nn_tanimoto_mean"] = float(np.mean(nn_sims)) if nn_sims else 0
 
     # UMAP colored by label
@@ -578,15 +578,15 @@ for ep, df in drugood.items():
                             label=f"{grp} (n={len(vals):,})", edgecolor="none", density=True)
             ax.set_title(f"{PROP_LABELS[prop]}", fontsize=9)
             ax.set_ylabel("density"); ax.legend(fontsize=7)
-        fig_ood.suptitle(f"DrugOOD {short} — IID vs OOD property shift", fontsize=10, fontweight="bold")
+        fig_ood.suptitle(f"DrugOOD {short} - IID vs OOD property shift", fontsize=10, fontweight="bold")
         plt.tight_layout()
         drugood_ood_b64s[short] = fig_to_b64(fig_ood)
 
 print(f"  DrugOOD done. {time.time()-t0:.0f}s", flush=True)
 
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 # 3. curated_mic
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 print("\n[3/4] curated_mic", flush=True)
 
 mic_df = pd.read_csv(MIC_CSV)
@@ -617,7 +617,7 @@ mic_size_b64 = plot_size_dist(mic_sizes, "curated_mic assay sizes", "#5a9e6f")
 # pMIC distribution
 if "pmic" in mic_df.columns:
     pmic_vals = mic_df["pmic"].dropna().values
-    mic_pmic_b64 = fig_hist(pmic_vals, "curated_mic — pMIC distribution", "pMIC", "#5a9e6f",
+    mic_pmic_b64 = fig_hist(pmic_vals, "curated_mic - pMIC distribution", "pMIC", "#5a9e6f",
                              vlines=[(pmic_vals.mean(),f"μ={pmic_vals.mean():.2f}","--"),
                                      (np.median(pmic_vals),f"med={np.median(pmic_vals):.2f}",":"),
                                      (6.0,"threshold=6","-.")])
@@ -633,40 +633,40 @@ else:
     mic_qual_b64 = None
 
 # Gram +/-
-mic_gram_b64 = (fig_bar(mic_df["l2"].value_counts(), "curated_mic — Gram stain (l2)", "#5a9e6f")
+mic_gram_b64 = (fig_bar(mic_df["l2"].value_counts(), "curated_mic - Gram stain (l2)", "#5a9e6f")
                 if "l2" in mic_df.columns else None)
 
 # Top organisms
-mic_org_b64 = (fig_hbar(mic_df["organism_canonical"].value_counts(), "curated_mic — Top 20 organisms", "#5a9e6f")
+mic_org_b64 = (fig_hbar(mic_df["organism_canonical"].value_counts(), "curated_mic - Top 20 organisms", "#5a9e6f")
                if "organism_canonical" in mic_df.columns else None)
 
 # Top strains
-mic_strain_b64 = (fig_hbar(mic_df["strain_canonical"].value_counts(), "curated_mic — Top 20 strains", "#5a9e6f")
+mic_strain_b64 = (fig_hbar(mic_df["strain_canonical"].value_counts(), "curated_mic - Top 20 strains", "#5a9e6f")
                   if "strain_canonical" in mic_df.columns else None)
 
 # Year
 if "year" in mic_df.columns:
     yr = mic_df["year"].dropna()
-    mic_year_b64 = fig_hist(yr.values, "curated_mic — Year distribution", "Year", "#5a9e6f")
+    mic_year_b64 = fig_hist(yr.values, "curated_mic - Year distribution", "Year", "#5a9e6f")
     mic_stats["year_min"] = int(yr.min()); mic_stats["year_max"] = int(yr.max())
 else:
     mic_year_b64 = None
 
 # Document distribution (top 20 by record count)
-mic_doc_b64 = (fig_hbar(mic_df["document_chembl_id"].value_counts(), "curated_mic — Top 20 documents", "#5a9e6f")
+mic_doc_b64 = (fig_hbar(mic_df["document_chembl_id"].value_counts(), "curated_mic - Top 20 documents", "#5a9e6f")
                if "document_chembl_id" in mic_df.columns else None)
 
 # Properties (deduped)
 print(f"  Properties {len(mic_smiles):,}...", flush=True)
 mic_prop_df  = props_df(mic_smiles)
-mic_prop_b64 = plot_prop_grid(mic_prop_df, "curated_mic — Molecular Properties", "#5a9e6f")
+mic_prop_b64 = plot_prop_grid(mic_prop_df, "curated_mic - Molecular Properties", "#5a9e6f")
 mic_stats["n_unique_mols"] = len(mic_prop_df)
 
 # NN-Tanimoto
 fps_nn_mic = [ecfp4(s) for s in np.random.choice(mic_smiles, min(6000,len(mic_smiles)), replace=False)]
 fps_nn_mic = [fp for fp in fps_nn_mic if fp is not None]
 mic_nn_sims = nn_tanimoto_dist(fps_nn_mic, 4000)
-mic_nn_b64  = plot_nn_tanimoto({"curated_mic": mic_nn_sims}, "curated_mic — NN-Tanimoto")
+mic_nn_b64  = plot_nn_tanimoto({"curated_mic": mic_nn_sims}, "curated_mic - NN-Tanimoto")
 mic_stats["nn_tanimoto_mean"] = float(np.mean(mic_nn_sims)) if mic_nn_sims else 0
 
 # UMAP
@@ -696,9 +696,9 @@ if mic_g is not None:
 
 print(f"  curated_mic done. {time.time()-t0:.0f}s", flush=True)
 
-# ════════════════════════════════════════════════════════════════════════════
-# 4. chembl36_curated — ALL standard_types
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
+# 4. chembl36_curated - ALL standard_types
+# ============================================================================
 print("\n[4/4] chembl36_curated (all types)", flush=True)
 
 ch_df = pd.read_csv(CHEMBL_CSV)
@@ -723,11 +723,11 @@ ch_stats = {
 }
 
 # standard_type breakdown
-ch_stype_b64 = (fig_hbar(ch_df["standard_type"].value_counts(), "chembl36 — standard_type (top 20)", "#9b5de5")
+ch_stype_b64 = (fig_hbar(ch_df["standard_type"].value_counts(), "chembl36 - standard_type (top 20)", "#9b5de5")
                 if "standard_type" in ch_df.columns else None)
 
 # Assay type (B/F/etc)
-ch_atype_b64 = (fig_bar(ch_df["assay_type"].value_counts(), "chembl36 — assay_type (B/F/etc)", "#9b5de5")
+ch_atype_b64 = (fig_bar(ch_df["assay_type"].value_counts(), "chembl36 - assay_type (B/F/etc)", "#9b5de5")
                 if "assay_type" in ch_df.columns else None)
 
 # Size distribution
@@ -736,7 +736,7 @@ ch_size_b64 = plot_size_dist(ch_sizes, "chembl36 assay sizes", "#9b5de5")
 # pChEMBL distribution
 if "pchembl_value" in ch_df.columns:
     pc_vals = ch_df["pchembl_value"].dropna().values
-    ch_pchembl_b64 = fig_hist(pc_vals, "chembl36 — pChEMBL distribution (all types)", "pChEMBL",
+    ch_pchembl_b64 = fig_hist(pc_vals, "chembl36 - pChEMBL distribution (all types)", "pChEMBL",
                                "#9b5de5", vlines=[(pc_vals.mean(), f"μ={pc_vals.mean():.2f}", "--"),
                                                    (np.median(pc_vals), f"med={np.median(pc_vals):.2f}", ":"),
                                                    (6.0, "threshold=6", "-.")])
@@ -747,7 +747,7 @@ else:
 # Year distribution
 if "year" in ch_df.columns:
     yr_ch = ch_df["year"].dropna()
-    ch_year_b64 = fig_hist(yr_ch.values, "chembl36 — Year distribution", "Year", "#9b5de5")
+    ch_year_b64 = fig_hist(yr_ch.values, "chembl36 - Year distribution", "Year", "#9b5de5")
     ch_stats["year_min"] = int(yr_ch.min()); ch_stats["year_max"] = int(yr_ch.max())
 else:
     ch_year_b64 = None
@@ -755,7 +755,7 @@ else:
 # Organism breakdown
 org_col = "assay_organism" if "assay_organism" in ch_df.columns else None
 if org_col:
-    ch_org_b64  = fig_hbar(ch_df[org_col].value_counts(), "chembl36 — Top 20 organisms", "#9b5de5")
+    ch_org_b64  = fig_hbar(ch_df[org_col].value_counts(), "chembl36 - Top 20 organisms", "#9b5de5")
     ch_stats["n_organisms"] = int(ch_df[org_col].nunique())
 else:
     ch_org_b64 = None
@@ -771,7 +771,7 @@ else:
 # Properties (deduped)
 print(f"  Properties {len(ch_smiles):,} (deduped)...", flush=True)
 ch_prop_df  = props_df(ch_smiles)
-ch_prop_b64 = plot_prop_grid(ch_prop_df, "chembl36 — Molecular Properties", "#9b5de5")
+ch_prop_b64 = plot_prop_grid(ch_prop_df, "chembl36 - Molecular Properties", "#9b5de5")
 ch_stats["n_unique_mols"] = len(ch_prop_df)
 print(f"  -> {len(ch_prop_df):,} unique valid molecules", flush=True)
 
@@ -779,7 +779,7 @@ print(f"  -> {len(ch_prop_df):,} unique valid molecules", flush=True)
 fps_nn_ch = [ecfp4(s) for s in np.random.choice(ch_smiles, min(6000,len(ch_smiles)), replace=False)]
 fps_nn_ch = [fp for fp in fps_nn_ch if fp is not None]
 ch_nn_sims = nn_tanimoto_dist(fps_nn_ch, 4000)
-ch_nn_b64  = plot_nn_tanimoto({"chembl36": ch_nn_sims}, "chembl36 — NN-Tanimoto")
+ch_nn_b64  = plot_nn_tanimoto({"chembl36": ch_nn_sims}, "chembl36 - NN-Tanimoto")
 ch_stats["nn_tanimoto_mean"] = float(np.mean(ch_nn_sims)) if ch_nn_sims else 0
 
 # UMAP
@@ -797,9 +797,9 @@ ch_umap_b64 = plot_umap(fps_to_mat(fps_uc), lbs_uc, "chembl36 UMAP (is_potent)",
 
 print(f"  chembl36 done. {time.time()-t0:.0f}s", flush=True)
 
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 # 5. CROSS-DATASET
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 print("\n[5] Cross-dataset", flush=True)
 
 # Compound overlap (canonical SMILES sets)
@@ -899,13 +899,13 @@ for di, (name, smi_pool) in enumerate([
             combo_fps.append(fp); combo_ds.append(di)
 
 combo_umap_b64 = plot_umap(fps_to_mat(combo_fps), combo_ds,
-                            "Combined UMAP — 10K per dataset (color=dataset)", "tab10")
+                            "Combined UMAP - 10K per dataset (color=dataset)", "tab10")
 
 print(f"  Cross-dataset done. {time.time()-t0:.0f}s", flush=True)
 
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 # HTML REPORT
-# ════════════════════════════════════════════════════════════════════════════
+# ============================================================================
 print("\n[Rendering HTML]", flush=True)
 
 HTML_HEAD = """<!DOCTYPE html>
@@ -942,12 +942,12 @@ img{display:block}
 </head>
 <body>
 <h1>Dataset EDA Report</h1>
-<p class='muted'>Four datasets: FS-Mol · DrugOOD · curated_mic · chembl36_curated (all standard_types)</p>
+<p class='muted'>Four datasets: FS-Mol - DrugOOD - curated_mic - chembl36_curated (all standard_types)</p>
 """
 
 parts = [HTML_HEAD]
 
-# ── FS-Mol ──────────────────────────────────────────────────────────────────
+# -- FS-Mol ------------------------------------------------------------------
 c = f"""
 {stat_table(fsmol_stats)}
 <div class='grid2'>
@@ -963,7 +963,7 @@ c = f"""
 """
 parts.append(section("1. FS-Mol", c))
 
-# ── DrugOOD ─────────────────────────────────────────────────────────────────
+# -- DrugOOD -----------------------------------------------------------------
 ep_table_rows = "".join(
     "<tr><td><b>{}</b></td>".format(ep) +
     "".join("<td>{}</td>".format(v if not isinstance(v,float) else f"{v:.4f}") for v in s.values()) +
@@ -993,9 +993,9 @@ for short in drugood_ep_stats:
 </details>"""
 
 c = ep_table + do_sections
-parts.append(section("2. DrugOOD (4 endpoints — lbap_core scaffold split)", c))
+parts.append(section("2. DrugOOD (4 endpoints - lbap_core scaffold split)", c))
 
-# ── curated_mic ─────────────────────────────────────────────────────────────
+# -- curated_mic -------------------------------------------------------------
 c = f"""
 {stat_table(mic_stats)}
 <div class='grid2'>
@@ -1016,7 +1016,7 @@ c = f"""
 """
 parts.append(section("3. curated_mic", c))
 
-# ── chembl36 ────────────────────────────────────────────────────────────────
+# -- chembl36 ----------------------------------------------------------------
 c = f"""
 {stat_table(ch_stats)}
 {h3("standard_type breakdown (top 20)")}{img(ch_stype_b64,"no standard_type data")}
@@ -1032,7 +1032,7 @@ c = f"""
 """
 parts.append(section("4. chembl36_curated (all standard_types)", c))
 
-# ── Cross-dataset ────────────────────────────────────────────────────────────
+# -- Cross-dataset ------------------------------------------------------------
 c = f"""
 {h3("Compound overlap (canonical SMILES exact match)")}{img(cross_overlap_b64)}
 {h3("Property comparison (violin, all datasets)")}{img(cross_prop_b64)}

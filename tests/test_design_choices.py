@@ -1,4 +1,4 @@
-"""Verification suite for the configurable design choices (TASKS.md 2.3-2.8).
+"""Verification suite for the configurable design choices.
 
 Run from the PTN directory:  python <this file>
 """
@@ -769,15 +769,21 @@ def t_run_tags():
     grid = itertools.product((True, False), NORM_POSITIONS, ATTN_ORDERS,
                              SOFTMAX_MODES, QUERY_LABEL_MODES, (True, False),
                              (True, False), (0, 200), (10.0, 1.0, 0.0),
-                             (None, 1e-4))
-    for sep, npos, order, smode, qlm, ffn, nest, wu, clip, lra in grid:
+                             (None, 1e-4),
+                             # [DC-14] label_balance and the PN-M/PN-E selection head
+                             # both change the saved weights, so both must separate
+                             # output folders.
+                             (0.0, 0.2), ("mahalanobis", "euclidean"))
+    for (sep, npos, order, smode, qlm, ffn, nest, wu, clip, lra,
+         lbal, vsh) in grid:
         ma.SEPARATE_MLP_F, ma.NORM_POSITION = sep, npos
         ma.ATTN_ORDER, ma.SOFTMAX_MODE = order, smode
         ma.QUERY_LABEL_MODE, ma.USE_FFN = qlm, ffn
         ma.USE_NESTED_TENSORS = nest
         ma.WARMUP_STEPS, ma.GRAD_CLIP, ma.LR_ATTN = wu, clip, lra
+        ma.LABEL_BALANCE, ma.VAL_SELECT_HEAD = lbal, vsh
         suf = ma._arch_suffix()
-        key = (sep, npos, order, smode, qlm, ffn, nest, wu, clip, lra)
+        key = (sep, npos, order, smode, qlm, ffn, nest, wu, clip, lra, lbal, vsh)
         assert suf not in seen, f"suffix collision {suf!r}: {key} vs {seen[suf]}"
         seen[suf] = key
         assert suf.startswith("_") and " " not in suf and "/" not in suf, f"bad suffix {suf!r}"
@@ -788,7 +794,21 @@ def t_run_tags():
     ma.QUERY_LABEL_MODE, ma.USE_FFN = "unknown_token", False
     ma.USE_NESTED_TENSORS, ma.WARMUP_STEPS = True, 0
     ma.GRAD_CLIP, ma.LR_ATTN = 10.0, None
-    assert ma._arch_suffix() == "_sepmlp", f"default suffix is {ma._arch_suffix()!r}"
+    ma.LABEL_BALANCE = 0.0
+
+    # CONTINUITY: the legacy configuration (PN-E selection, no label balancing) must
+    # still produce exactly "_sepmlp", so every outputs/ folder written before
+    # 2026-11-26 keeps resolving to the run that actually made it.
+    ma.VAL_SELECT_HEAD = "euclidean"
+    assert ma._arch_suffix() == "_sepmlp", (
+        f"legacy suffix changed to {ma._arch_suffix()!r}; pre-2026-11-26 checkpoints "
+        f"would no longer resolve")
+
+    # CURRENT DEFAULT: selection is PN-M, so the default suffix carries _valm and a new
+    # run cannot overwrite a euclidean-selected folder.
+    ma.VAL_SELECT_HEAD = "mahalanobis"
+    assert ma._arch_suffix() == "_sepmlp_valm", (
+        f"default suffix is {ma._arch_suffix()!r}, expected '_sepmlp_valm'")
     print(f"        {len(seen)} configurations -> {len(seen)} distinct suffixes")
 
 

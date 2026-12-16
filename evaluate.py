@@ -1,4 +1,4 @@
-﻿"""
+"""
 Evaluation: DrugOOD OOD Benchmark
 ===================================
 Protocol (CHOSEN: zero-shot):
@@ -28,10 +28,10 @@ from config import SUPPORT_SAMPLING as _SUPPORT_SAMPLING
 
 def delta_auprc(predictions_continuous: np.ndarray, binary_labels: np.ndarray) -> float:
     """
-    ΔAUPRC = AUPRC(model) − fraction_of_actives_in_query.
+    ΔAUPRC = AUPRC(model) - fraction_of_actives_in_query.
     The subtracted term is the random-classifier baseline (FS-Mol paper, eq. 1).
 
-    CAVEAT: ΔAUPRC's ceiling is (1 − fraction_active). On DrugOOD (74-94% active) that
+    CAVEAT: ΔAUPRC's ceiling is (1 - fraction_active). On DrugOOD (74-94% active) that
     ceiling is ~0.22, so this metric is compressed and prevalence-sensitive there. Report
     auroc() as the headline for imbalanced query sets and keep ΔAUPRC as secondary WITH the
     base rate stated.
@@ -129,7 +129,7 @@ def _smiles_to_batch(smiles_list: list[str], device: torch.device):
 
 
 def _featurize_smiles_list(smiles_list: list[str]) -> list:
-    """Featurize SMILES → PyG Data objects (CPU). Pre-compute once per dataset to amortize RDKit cost."""
+    """Featurize SMILES -> PyG Data objects (CPU). Pre-compute once per dataset to amortize RDKit cost."""
     from featurize import smiles_to_fsmol_graph
     dummy = _fsmol_dummy_graph()
     return [smiles_to_fsmol_graph(smi) or dummy for smi in smiles_list]
@@ -158,10 +158,10 @@ def evaluate_drugood_multiscale(
 ) -> pd.DataFrame:
     """
     Evaluate across all context sizes and both query sets (ood_test + iid_test).
-    Each (split × context_size × query_set) combination is run over multiple context
+    Each (split x context_size x query_set) combination is run over multiple context
     seeds and averaged - reported as mean ± std across seeds.
 
-    Returns a long-form DataFrame - one row per (split_type × context_size × query_set):
+    Returns a long-form DataFrame - one row per (split_type x context_size x query_set):
         index | split_type | query_set | context_set_size | actual_context_n | n_test
               | delta_auprc | delta_auprc_std | rmse | rmse_std | mae | spearman
     """
@@ -175,7 +175,7 @@ def evaluate_drugood_multiscale(
             # ------------------------------------------------------------------
             # GNN: pre-featurize all context molecules and pre-encode both query
             # sets ONCE per dataset - amortizes RDKit + GNN cost across all
-            # (context_size × query_set × seed) combinations (~24× fewer passes)
+            # (context_size x query_set x seed) combinations (~24x fewer passes)
             # ------------------------------------------------------------------
             if gnn:
                 from torch_geometric.data import Batch as PyGBatch
@@ -213,7 +213,6 @@ def evaluate_drugood_multiscale(
                                 # Composition comes from config.SUPPORT_SAMPLING so
                                 # evaluation matches training. Previously hardcoded to
                                 # 50/50 while training sampled proportionally -
-                                # see TASKS.md 5.2.
                                 idx = stratified_context_indices(
                                     eval_dataset.context_binary, n_ctx, rng,
                                     balanced=(_SUPPORT_SAMPLING == "balanced"))
@@ -263,7 +262,7 @@ def evaluate_drugood_multiscale(
                         "actual_context_n":  actual_n,
                         # Recorded so a CSV is self-describing: a proportional run and a
                         # balanced run are not comparable, and this used to be an
-                        # invisible hardcoded choice. See TASKS.md 5.2.
+                        # invisible hardcoded choice.
                         "support_sampling":  _SUPPORT_SAMPLING,
                         "n_test":            int(len(test_labels)),
                         "n_seeds":           len(seed_metrics),
@@ -436,7 +435,7 @@ class _TanimotoKernel(_SKKernel):
 
     k(x, y) = |x ∩ y| / |x ∪ y|  (generalised to count vectors via dot-product form)
 
-    No hyperparameters — the kernel encodes the fixed domain-appropriate similarity
+    No hyperparameters - the kernel encodes the fixed domain-appropriate similarity
     for molecular fingerprints. Passed to GaussianProcessClassifier with optimizer=None
     so sklearn skips log-marginal-likelihood optimisation.
     """
@@ -554,7 +553,7 @@ def _h_gp_tanimoto(Xs, ys, Xq):
     Gaussian process classifier with Tanimoto kernel on ECFP fingerprints.
 
     Fits a GPC (Laplace approximation) on the support set using the Tanimoto similarity
-    kernel — the domain-canonical kernel for molecular fingerprints. No hyperparameter
+    kernel - the domain-canonical kernel for molecular fingerprints. No hyperparameter
     optimisation (optimizer=None): the kernel has no free parameters by design.
 
     Motivation: the Tanimoto-kernel GP is the optimal kernel machine for molecular
@@ -574,13 +573,13 @@ def _h_gp_tanimoto(Xs, ys, Xq):
 
 # head -> (callable, representation "embedding"|"ecfp")
 FSMOL_HEAD_REGISTRY = {
-    # ── Embedding heads (use trained encoder output) ──────────────────────────
+    # -- Embedding heads (use trained encoder output) --------------------------
     "emb_proto_euclid":      (_h_proto_euclidean,   "embedding"),
     "emb_proto_mahalanobis": (_h_proto_mahalanobis, "embedding"),
     "emb_logreg":            (_h_logreg,            "embedding"),
     "emb_knn":               (_h_knn,               "embedding"),
-    # ── ECFP heads (model-free, raw 2048-bit fingerprints) ───────────────────
-    # Geometry ablation: Euclidean (ad hoc) → Tanimoto (domain-canonical) → GP
+    # -- ECFP heads (model-free, raw 2048-bit fingerprints) -------------------
+    # Geometry ablation: Euclidean (ad hoc) -> Tanimoto (domain-canonical) -> GP
     "ecfp_proto_euclid":     (_h_proto_euclidean,   "ecfp"),
     "ecfp_proto_tanimoto":   (_h_proto_tanimoto,    "ecfp"),
     "ecfp_gp_tanimoto":      (_h_gp_tanimoto,       "ecfp"),
@@ -617,17 +616,17 @@ def evaluate_fsmol_test_grid(
     head_names=None,
 ) -> pd.DataFrame:
     """
-    Canonical FS-Mol test evaluator: representation × head on shared fair splits.
+    Canonical FS-Mol test evaluator: representation x head on shared fair splits.
 
     Returns one row per (assay, split, support_size, repeat, head):
         assay_id | split_type | support_size | support_actual | n_query |
         repeat | representation | head | delta_auprc | auroc | query_support_sim
 
     split_type values:
-        "random"     — support drawn uniformly at random
-        "scaffold"   — Murcko scaffold group-disjoint (assay.scaffold_groups, built at load)
-        "similarity" — Butina@0.70 fingerprint-cluster-disjoint (config.SCAFFOLD_OOD_CUTOFF)
-        "size"       — support from smallest molecules, query from largest
+        "random"     - support drawn uniformly at random
+        "scaffold"   - Murcko scaffold group-disjoint (assay.scaffold_groups, built at load)
+        "similarity" - Butina@0.70 fingerprint-cluster-disjoint (config.SCAFFOLD_OOD_CUTOFF)
+        "size"       - support from smallest molecules, query from largest
     """
     from config import SCAFFOLD_OOD_CUTOFF as _EVAL_CUTOFF
     from data import build_fair_split_indices
@@ -644,7 +643,7 @@ def evaluate_fsmol_test_grid(
         is_ctx_attn = isinstance(_unwrap(model), CrossAttentionProtoNet)
     need_sizes      = "size"       in splits
     need_similarity = "similarity" in splits
-    # Seed hash per split type — kept stable so results are reproducible across runs.
+    # Seed hash per split type - kept stable so results are reproducible across runs.
     _SI = {"random": 1, "scaffold": 2, "similarity": 3, "size": 4}
     rows = []
 
@@ -662,7 +661,7 @@ def evaluate_fsmol_test_grid(
         butina_groups  = _butina_groups_for(assay) if need_similarity else None
 
         for split in splits:
-            # Map split name → (groups_dict, split_type_for_build_fair_split_indices)
+            # Map split name -> (groups_dict, split_type_for_build_fair_split_indices)
             # "scaffold" and "similarity" both use the group-disjoint protocol ("scaffold")
             # in build_fair_split_indices; they differ only in which groups are supplied.
             if split == "scaffold":
@@ -690,7 +689,7 @@ def evaluate_fsmol_test_grid(
                     # For CrossAttentionProtoNet: enrich embeddings with label context +
                     # self-attention + cross-attention once per episode, then reuse for
                     # all emb_* heads.  Raw encoder outputs (E_all) are not meaningful
-                    # inputs for PN-E/PN-M on attention models — the encoder was trained
+                    # inputs for PN-E/PN-M on attention models - the encoder was trained
                     # to produce representations that go through MLP_F + attention first.
                     if is_ctx_attn and E_all is not None:
                         sup_t = torch.tensor(E_all[s_idx], dtype=torch.float32).to(device)

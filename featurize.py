@@ -1,11 +1,11 @@
-﻿"""
-Molecular Featurization: SMILES → PyTorch Geometric Data (FSMolGNNEncoder)
+"""
+Molecular Featurization: SMILES -> PyTorch Geometric Data (FSMolGNNEncoder)
 ==========================================================================
 FS-Mol-faithful featurization:
   Atom features  (FSMOL_NODE_FEAT_DIM = 40):
     Atom type 19 (18 drug-like types + UNK), Degree 1, Charge 1,
     Radical electrons 1, Isotope 1, Mass 1, Valence 1, Num Hs 1,
-    Aromatic 1, Ring membership 13 (any + sizes 3–14)
+    Aromatic 1, Ring membership 13 (any + sizes 3-14)
   Bond features  (FSMOL_EDGE_FEAT_DIM = 3):
     SINGLE / DOUBLE / TRIPLE one-hot (AROMATIC removed by Kekulization)
   Graph-level features stored in PyG Data:
@@ -36,7 +36,7 @@ except ImportError:
 # FS-MOL FAITHFUL FEATURIZATION  (FSMolGNNEncoder)
 # =============================================================================
 
-# 18 common drug-like heavy-atom types; atoms not in list → UNK (index 18, last dim)
+# 18 common drug-like heavy-atom types; atoms not in list -> UNK (index 18, last dim)
 _FSMOL_ATOM_SYMBOLS = [
     'C', 'N', 'O', 'S', 'F', 'Cl', 'Br', 'I',
     'P', 'B', 'Si', 'Se', 'As', 'Na', 'K', 'Ca', 'Mg', 'Fe',
@@ -105,7 +105,7 @@ def fsmol_atom_features(atom) -> np.ndarray:
     # Aromaticity (1 dim)
     feats.append(float(atom.GetIsAromatic()))
 
-    # Ring membership (13 dims: in_any_ring + ring_sizes 3–14)
+    # Ring membership (13 dims: in_any_ring + ring_sizes 3-14)
     ri = atom.GetOwningMol().GetRingInfo()
     feats.append(float(atom.IsInRing()))
     for size in range(3, 15):   # 12 ring sizes
@@ -140,7 +140,7 @@ def compute_rdkit_descriptors(smiles: str) -> Optional[np.ndarray]:
     return _compute_rdkit_descriptors_from_mol(mol)
 
 
-# Bond type → index for FS-Mol encoding (AROMATIC mapped to SINGLE as fallback)
+# Bond type -> index for FS-Mol encoding (AROMATIC mapped to SINGLE as fallback)
 _FSMOL_BOND_TYPE_IDX = {
     rdchem.BondType.SINGLE:   0,
     rdchem.BondType.DOUBLE:   1,
@@ -155,7 +155,7 @@ def smiles_to_fsmol_graph(smiles: str) -> Optional["Data"]:
 
     Key features:
       - Stereochemistry removed (FS-Mol drops it)
-      - Kekulization: aromatic bonds → alternating SINGLE/DOUBLE
+      - Kekulization: aromatic bonds -> alternating SINGLE/DOUBLE
       - 40-dim node features (see FSMOL_NODE_FEAT_DIM)
       - 3-dim edge features: SINGLE/DOUBLE/TRIPLE one-hot
       - Graph-level ECFP (1,2048) and descriptor (1,42) tensors included

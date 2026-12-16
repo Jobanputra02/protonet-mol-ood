@@ -2,16 +2,16 @@
 Cross-Attention In-Context Learning model for Few-Shot Molecular Property Prediction.
 
 Architecture:
-  1. Encode all molecules: Encoder → h  (d_enc)
+  1. Encode all molecules: Encoder -> h  (d_enc)
   2. Augment with label context:
-       support: label_embed(y_i)  ∈ {active, inactive}  → nn.Embedding(2, d_label)
+       support: label_embed(y_i)  ∈ {active, inactive}  -> nn.Embedding(2, d_label)
        query:   see query_label_mode below
-     Then: c = MLP_F(concat(h, label_context))  → d_attn
-     (MLP_F is shared or split per role — see [DC-4])
-  3. Self-attention over labeled support:  c_sup  →  c_sup'  (context-enriched)
-  4. Cross-attention — query attends to enriched support:
-       Q = c_qry,  K = V = c_sup'  →  c_qry'
-     (steps 3/4 run sequentially or interleaved — see [DC-6])
+     Then: c = MLP_F(concat(h, label_context))  -> d_attn
+     (MLP_F is shared or split per role - see [DC-4])
+  3. Self-attention over labeled support:  c_sup  ->  c_sup'  (context-enriched)
+  4. Cross-attention - query attends to enriched support:
+       Q = c_qry,  K = V = c_sup'  ->  c_qry'
+     (steps 3/4 run sequentially or interleaved - see [DC-6])
   5. PN head: prototypes from c_sup', Euclidean distance during training,
      Mahalanobis at evaluation (same as PrototypicalNetworkClassification).
 
@@ -22,15 +22,15 @@ Compatible interface with PrototypicalNetworkClassification:
   predict_from_embeddings(sup_enc, sup_labels, qry_enc, distance="mahalanobis")
   compute_loss_batched(support_input, support_labels, query_input, query_labels)
 
-═══════════════════════════════════════════════════════════════════════════════════
-DESIGN CHOICES — what we decided, why, and what the alternative is
-═══════════════════════════════════════════════════════════════════════════════════
+===================================================================================
+DESIGN CHOICES - what we decided, why, and what the alternative is
+===================================================================================
 
 [DC-1] QUERY LABEL STRATEGY  (query_label_mode)
-  Chosen:      "unknown_token" — a learned nn.Parameter(d_label) represents "label
+  Chosen:      "unknown_token" - a learned nn.Parameter(d_label) represents "label
                unknown". The model learns what "not knowing" should look like in
                label-embedding space. This is the approach in Schimunek et al. 2023.
-  Alternative: "mask" — zero-fill the label slot for query molecules. Simpler, no
+  Alternative: "mask" - zero-fill the label slot for query molecules. Simpler, no
                extra parameters. Risk: zeros collide with the trained distribution of
                label embeddings (active ≈ positive weights, inactive ≈ negative, so
                zero ≈ "neither" by accident rather than by learning).
@@ -41,9 +41,9 @@ DESIGN CHOICES — what we decided, why, and what the alternative is
                batch have the same support size K, so padding wastes nothing during
                training. Standard ops, fully debuggable.
   Alternative: Jagged/nested tensors (torch.nested, layout=torch.jagged, PyTorch ≥2.1).
-               Lets different episodes have different K in the same batch — useful for
+               Lets different episodes have different K in the same batch - useful for
                evaluation where we sweep K=16..512. Attention natively skips padding
-               positions. Cross-attention (query→support) falls back to dense even in
+               positions. Cross-attention (query->support) falls back to dense even in
                nested mode because jagged K/V with dense Q is not yet stable in PyTorch.
                The nested path additionally requires attn_order="sequential",
                softmax_mode="standard" and no attention-stat recording, because those
@@ -51,22 +51,22 @@ DESIGN CHOICES — what we decided, why, and what the alternative is
   Configurable via: use_nested_tensors=True | False
 
 [DC-3] NORMALIZATION POSITION  (norm_position)
-  Chosen:      "pre" — LayerNorm(x) before Q/K/V projection, residual added after.
+  Chosen:      "pre" - LayerNorm(x) before Q/K/V projection, residual added after.
                More stable training gradient flow (Xiong et al. 2020 "On Layer
                Normalization in the Transformer Architecture"). This is what MHNfs uses.
-  Alternative: "post" — LayerNorm after the residual (original "Attention Is All You
+  Alternative: "post" - LayerNorm after the residual (original "Attention Is All You
                Need"). Can achieve better final performance but requires warm-up and
                careful LR scheduling to avoid early instability.
   Why it matters here (supervisor, 2026-10-12): norm position controls activation
                magnitude, and activation magnitude entering the attention logits bounds
                how peaked the softmax can get. If magnitudes are too low, attention
                cannot concentrate on the few relevant context molecules. So this is not
-               a cosmetic choice — it interacts directly with [DC-10].
+               a cosmetic choice - it interacts directly with [DC-10].
   Configurable via: norm_position="pre" | "post"
 
 [DC-4] MLP_F FOR SUPPORT AND QUERY  (separate_mlp_f)
-  Chosen:      True — separate MLP_S(x_S | y_S) and MLP_Q(x_Q).
-  Alternative: False — one shared MLP_F for both roles. Fewer parameters; the
+  Chosen:      True - separate MLP_S(x_S | y_S) and MLP_Q(x_Q).
+  Alternative: False - one shared MLP_F for both roles. Fewer parameters; the
                projection space is shared.
   Rule (supervisor, 2026-10-12): the MLP split must match the attention split. With
                shared attention weights + masking, share the MLP. With separate
@@ -80,17 +80,17 @@ DESIGN CHOICES — what we decided, why, and what the alternative is
   Configurable via: separate_mlp_f=True | False
 
 [DC-5] FFN SUBLAYER AFTER ATTENTION  (use_ffn)
-  Chosen:      False — skip the feed-forward sublayer after each attention block.
+  Chosen:      False - skip the feed-forward sublayer after each attention block.
                Reduces parameters; our sequences are short (K ≤ 64 during training).
-  Alternative: True — standard transformer block (attention → FFN with 4× expansion).
+  Alternative: True - standard transformer block (attention -> FFN with 4x expansion).
                Adds expressive capacity per layer, standard in language models.
   Configurable via: use_ffn=True | False
 
 [DC-6] SELF-THEN-CROSS vs INTERLEAVED  (attn_order)
-  Chosen:      "sequential" — all n_self_layers of self-attention run first over
-               support, then all n_cross_layers of cross-attention query→support.
+  Chosen:      "sequential" - all n_self_layers of self-attention run first over
+               support, then all n_cross_layers of cross-attention query->support.
                Clean two-phase design, as in Schimunek et al. 2023.
-  Alternative: "interleaved" — (self-attn → cross-attn) × n_layers. The query sees a
+  Alternative: "interleaved" - (self-attn -> cross-attn) x n_layers. The query sees a
                partially-enriched support and the enrichment continues afterwards, so
                information is exchanged at several depths. Joschka suggested this may
                work better; an encoder-only stack that interleaves the two is the
@@ -99,10 +99,10 @@ DESIGN CHOICES — what we decided, why, and what the alternative is
   Configurable via: attn_order="sequential" | "interleaved"
 
 [DC-7] PROTOTYPE AGGREGATION  (hardcoded simple mean)
-  Chosen:      Mean of enriched support embeddings per class — same PN head as PTN.
+  Chosen:      Mean of enriched support embeddings per class - same PN head as PTN.
                Euclidean distance during training, Mahalanobis at eval (follows
                FS-Mol evaluation protocol).
-  Alternative: Learned aggregation — attend over class-specific support to compute
+  Alternative: Learned aggregation - attend over class-specific support to compute
                a prototype (instead of averaging). Would turn the prototype itself into
                an attention output. More complex, not tested here.
 
@@ -111,27 +111,27 @@ DESIGN CHOICES — what we decided, why, and what the alternative is
   Alternative: Separate encoders. Rarely helps; doubles encoder parameters.
 
 [DC-10] ATTENTION SOFTMAX SCALING  (softmax_mode)
-  Chosen:      "standard" — ordinary softmax over logits scaled by 1/sqrt(head_dim).
+  Chosen:      "standard" - ordinary softmax over logits scaled by 1/sqrt(head_dim).
   Problem:     As the support set grows (we evaluate at K up to 512), a standard
                softmax spreads mass over more keys and cannot stay peaked, so the model
                may be unable to attend to the few compounds that matter. Whether this
-               actually happens is an empirical question — measure it with
+               actually happens is an empirical question - measure it with
                `collect_attn_stats` before reaching for a fix.
-  Alternatives (Scalable-Softmax, used by TabICL v2 — arXiv 2602.11139):
-               "ssmax"   — logits are multiplied by s·log(K), with one learnable s per
+  Alternatives (Scalable-Softmax, used by TabICL v2 - arXiv 2602.11139):
+               "ssmax"   - logits are multiplied by s-log(K), with one learnable s per
                            head. Lets the sharpness grow with context length.
-               "qassmax" — query-aware: s additionally depends on the query vector via
+               "qassmax" - query-aware: s additionally depends on the query vector via
                            a linear map, so each query picks its own sharpness.
-               Both are initialised so that s·log(64) = 1, i.e. they reproduce standard
+               Both are initialised so that s-log(64) = 1, i.e. they reproduce standard
                attention at K=64 (our training support size) and only change behaviour
                away from it. That keeps the comparison honest.
   Configurable via: softmax_mode="standard" | "ssmax" | "qassmax"
 
 [DC-11] ATTENTION DIAGNOSTICS  (collect_attn_stats)
-  Not a modelling choice — an instrument. When enabled, every attention layer records
+  Not a modelling choice - an instrument. When enabled, every attention layer records
   the entropy and the maximum weight of its attention distribution. Normalised entropy
   near 1.0 means attention is uniform (diffuse); near 0.0 means it is concentrated on
-  one key. This is measurement M8 in TASKS.md and it is what decides whether [DC-10]
+  one key. This is measurement M8 and it is what decides whether [DC-10]
   needs anything other than "standard".
   Enabling it forces the dense attention path and disables PyTorch's fused kernels, so
   it is for analysis runs only, never for training.
@@ -148,7 +148,7 @@ from sklearn.metrics import average_precision_score
 from model import _encode_many, _mahalanobis_dists
 
 
-# Valid values for each configurable design choice — imported by main_attention.py and
+# Valid values for each configurable design choice - imported by main_attention.py and
 # evaluate.py so the CLI, the model and the checkpoint loader cannot drift apart.
 QUERY_LABEL_MODES = ("unknown_token", "mask")
 NORM_POSITIONS    = ("pre", "post")
@@ -163,7 +163,7 @@ SSMAX_REF_LEN = 64.0
 
 
 def _ssmax_raw_init() -> float:
-    """Raw (pre-softplus) value of s such that softplus(s)·log(SSMAX_REF_LEN) == 1."""
+    """Raw (pre-softplus) value of s such that softplus(s)-log(SSMAX_REF_LEN) == 1."""
     s_target = 1.0 / math.log(SSMAX_REF_LEN)
     return math.log(math.expm1(s_target))      # inverse of softplus
 
@@ -201,7 +201,7 @@ class _MHA(nn.Module):
 
         if softmax_mode != "standard":
             # One learnable sharpness per head, parameterised through softplus so it
-            # stays positive. Init: s·log(64) == 1  → identical to standard attention
+            # stays positive. Init: s-log(64) == 1  -> identical to standard attention
             # at K=64.
             self.s_raw = nn.Parameter(torch.full((n_heads,), _ssmax_raw_init()))
             if softmax_mode == "qassmax":
@@ -270,12 +270,12 @@ class _MHA(nn.Module):
 
         logits = (Q @ K.transpose(-2, -1)) / math.sqrt(hd)             # (B,H,Lq,Lk)
 
-        # Scalable softmax: multiply logits by s·log(Lk) so the attainable sharpness
+        # Scalable softmax: multiply logits by s-log(Lk) so the attainable sharpness
         # grows with context length instead of being washed out by it.
         log_n = math.log(max(float(Lk), 2.0))
         if self.softmax_mode == "ssmax":
             s = F.softplus(self.s_raw).view(1, H, 1, 1)
-        else:  # qassmax — sharpness also depends on the query
+        else:  # qassmax - sharpness also depends on the query
             s_q = self.s_proj(q).permute(0, 2, 1).unsqueeze(-1)        # (B,H,Lq,1)
             s   = F.softplus(self.s_raw.view(1, H, 1, 1) + s_q)
         logits = logits * (s * log_n)
@@ -297,8 +297,8 @@ class _SelfAttnLayer(nn.Module):
     """Self-attention block with configurable norm position and optional FFN.
 
     [DC-3] norm_position:
-        "pre"  →  x + Attn(LN(x))          then  x + FF(LN(x))
-        "post" →  LN(x + Attn(x))          then  LN(x + FF(x))
+        "pre"  ->  x + Attn(LN(x))          then  x + FF(LN(x))
+        "post" ->  LN(x + Attn(x))          then  LN(x + FF(x))
     [DC-5] use_ffn, [DC-10] softmax_mode
     """
 
@@ -320,7 +320,7 @@ class _SelfAttnLayer(nn.Module):
             )
 
     def forward(self, x: torch.Tensor, record: bool = False) -> torch.Tensor:
-        """x: (B, K, d) dense or a jagged NestedTensor (B × K_i × d)."""
+        """x: (B, K, d) dense or a jagged NestedTensor (B x K_i x d)."""
         if self.norm_position == "pre":
             normed = self.norm(x)
             x = x + self.drop(self.attn(normed, normed, normed, record=record))
@@ -336,7 +336,7 @@ class _SelfAttnLayer(nn.Module):
 class _CrossAttnLayer(nn.Module):
     """Cross-attention block: Q attends to KV. Configurable norm position + FFN.
 
-    Always uses dense tensors — jagged cross-attention (dense Q, jagged K/V) is not
+    Always uses dense tensors - jagged cross-attention (dense Q, jagged K/V) is not
     stable in current PyTorch.  [DC-2, DC-3, DC-5, DC-10]
     """
 
@@ -396,6 +396,9 @@ class CrossAttentionProtoNet(nn.Module):
         mlp_f_hidden:        Hidden dim of MLP_F that projects to d_attn.
         dropout:             Dropout probability in attention and MLP_F.
         use_ffn:             Add a FFN sublayer after each attention layer.  [DC-5]
+        label_balance:       Target fraction of MLP_F input variance carried by the
+                             label block. 0.0 (default) disables and reproduces the
+                             original unbalanced behaviour exactly.  [DC-14]
         query_label_mode:    How to represent the query's unknown label.  [DC-1]
         use_nested_tensors:  Pack support into a jagged NestedTensor for self-attention.
                              Only active with attn_order="sequential",
@@ -429,6 +432,7 @@ class CrossAttentionProtoNet(nn.Module):
         collect_attn_stats: bool = False,          # [DC-11]
         share_final_norm: bool = True,             # [DC-12]
         logit_scale: str = "sqrt_d",               # [DC-13]
+        label_balance: float = 0.0,                # [DC-14]
     ):
         if d_attn % n_heads != 0:
             raise ValueError(f"d_attn ({d_attn}) must be divisible by n_heads ({n_heads})")
@@ -461,13 +465,56 @@ class CrossAttentionProtoNet(nn.Module):
         self.softmax_mode       = softmax_mode         # [DC-10]
         self.collect_attn_stats = collect_attn_stats   # [DC-11]
 
+        # ------------------------------------------------------------------
+        # [DC-14] Encoder/label variance balance entering MLP_F
+        # ------------------------------------------------------------------
+        # The two encoders arrive at MLP_F on wildly different scales, because
+        # ECFPEncoder L2-normalises its output to 1.0 (model.py:51) while
+        # FSMolGNNEncoder returns the raw FC output (model.py:686), measured norm ~105.
+        # label_embed is nn.Embedding at N(0,1), so the label block's norm is
+        # ~sqrt(d_label) = 4.0 either way. Measured variance split entering MLP_F:
+        #     ECFP   enc  2.9%   label 97.1%   <- the molecule is drowned out
+        #     GNN    enc 99.9%   label  0.1%   <- the LABEL is drowned out
+        # Both are pathological and they are pathological in OPPOSITE directions, so
+        # the ECFP and GNN attention arms are not comparable to each other.
+        # label_balance is a NOMINAL target for the label block's share of input
+        # variance. 0.0 disables the fix and reproduces the original behaviour bit for
+        # bit. When > 0, the encoder output is LayerNormed (removing the 1-vs-105
+        # disparity, which is the actual bug) and the label block is scaled by:
+        #     after LayerNorm, enc block variance = d_enc
+        #     gain = sqrt(f/(1-f) * d_enc/d_label)
+        # IT IS A MONOTONE KNOB, NOT AN EXACT FRACTION. The derivation above assumes the
+        # label block has unit per-channel variance, but nn.Embedding(2, d_label) with
+        # binary labels has per-channel variance p(1-p)(w1-w0)^2, where p is the episode's
+        # active ratio. Under proportional sampling p varies per episode, so no fixed gain
+        # can hit an exact share. Measured achieved share: f=0.2 -> ~10%, f=0.5 -> ~30%,
+        # and crucially it is now the SAME for both encoders (ECFP and GNN both ~10% at
+        # f=0.2, against 87% and 0.06% unfixed). Equalising the two encoders is the point;
+        # the precise number is not.
+        # LayerNorm alone is NOT sufficient: it equalises per-channel variance, which
+        # turns the imbalance into a pure dimension-count effect (256 encoder channels
+        # against 16 label channels). The gain is what makes the split explicit and
+        # identical across encoders.
+        if not 0.0 <= label_balance < 1.0:
+            raise ValueError(
+                f"label_balance must be in [0.0, 1.0); got {label_balance}")
+        self.label_balance = label_balance
+        if label_balance > 0.0:
+            self.enc_norm = nn.LayerNorm(encoder_output_dim)
+            self._label_gain = float(
+                ((label_balance / (1.0 - label_balance))
+                 * (encoder_output_dim / d_label)) ** 0.5)
+        else:
+            self.enc_norm = None
+            self._label_gain = 1.0
+
         # Label context tokens  [DC-1]
         self.label_embed = nn.Embedding(2, d_label)   # active=1, inactive=0
         # unknown_label always created for checkpoint compatibility; only used when
         # query_label_mode=="unknown_token".
         self.unknown_label = nn.Parameter(torch.zeros(d_label))
 
-        # MLP_F: (d_enc + d_label) → d_attn   [DC-4]
+        # MLP_F: (d_enc + d_label) -> d_attn   [DC-4]
         def _make_mlp_f():
             return nn.Sequential(
                 nn.Linear(encoder_output_dim + d_label, mlp_f_hidden),
@@ -477,7 +524,7 @@ class CrossAttentionProtoNet(nn.Module):
             )
 
         if separate_mlp_f:
-            # MLP_S(x_S | y_S) and MLP_Q(x_Q) — consistent with separate attention
+            # MLP_S(x_S | y_S) and MLP_Q(x_Q) - consistent with separate attention
             # operators per the supervisor's rule. `mlp_f` is left unset so a shared
             # checkpoint can never be loaded into a separate-MLP model by accident.
             self.mlp_f_sup = _make_mlp_f()
@@ -501,7 +548,7 @@ class CrossAttentionProtoNet(nn.Module):
         # Shared by default: the PN head measures a distance BETWEEN the query stream
         # and prototypes built from the support stream, so the two must live in one
         # affine frame. Two separate LayerNorms (the original code) give each stream its
-        # own learnable gamma/beta, after which "distance" mixes two frames — and the
+        # own learnable gamma/beta, after which "distance" mixes two frames - and the
         # Mahalanobis head is worse still, since it applies the support covariance to
         # query vectors that are no longer in the support's frame.
         self.share_final_norm = share_final_norm
@@ -513,10 +560,10 @@ class CrossAttentionProtoNet(nn.Module):
 
         # Logit temperature.  [DC-13]
         # After the final LayerNorm every vector has norm sqrt(d_attn), and the squared
-        # Euclidean logit is  2·q·(p_a − p_i) + (|p_i|² − |p_a|²), which therefore scales
+        # Euclidean logit is  2-q-(p_a - p_i) + (|p_i|² - |p_a|²), which therefore scales
         # with d_attn. Measured at initialisation with d_attn=256: mean |logit| is 17.7
         # (pre-norm) and 70.6 (post-norm), i.e. P(active) ≈ 1e-8 to 1e-31 before any
-        # training — while the PTN baseline starts at 0.004, a neutral P(active) ≈ 0.5.
+        # training - while the PTN baseline starts at 0.004, a neutral P(active) ≈ 0.5.
         # Comparing the two architectures from such different starting points would
         # confound the comparison, and post-norm sits past the fp16-AMP saturation point.
         # Dividing by sqrt(d_attn) restores a healthy range (0.09 to 4.4).
@@ -530,7 +577,7 @@ class CrossAttentionProtoNet(nn.Module):
             self.log_temp = nn.Parameter(torch.tensor(math.log(math.sqrt(d_attn))))
 
     def _scale_logit(self, logit: torch.Tensor) -> torch.Tensor:
-        """Temperature on the PN logit.  [DC-13] — see __init__ for why."""
+        """Temperature on the PN logit.  [DC-13] - see __init__ for why."""
         if self._logit_mult is not None:
             return logit * self._logit_mult
         return logit / self.log_temp.exp().clamp(min=1e-4)
@@ -581,6 +628,12 @@ class CrossAttentionProtoNet(nn.Module):
         B, n_sup, _ = sup_enc.shape
         n_qry = qry_enc.shape[1]
 
+        # [DC-14] Put both encoders on the same scale before concatenation. No-op when
+        # label_balance == 0.0, which is the default.
+        if self.enc_norm is not None:
+            sup_enc = self.enc_norm(sup_enc)
+            qry_enc = self.enc_norm(qry_enc)
+
         # Support: embed discrete label
         sup_lbl = support_labels.long().clamp(0, 1)    # (B, n_sup)
         sup_ctx = self.label_embed(sup_lbl)             # (B, n_sup, d_label)
@@ -594,12 +647,17 @@ class CrossAttentionProtoNet(nn.Module):
                 .expand(B, n_qry, -1)
             )
         else:
-            # "mask": zero-fill — no parameters, but zeros may collide with label
+            # "mask": zero-fill - no parameters, but zeros may collide with label
             # embedding weights (alternative worth ablating).
             qry_ctx = torch.zeros(
                 B, n_qry, self._d_label,
                 device=qry_enc.device, dtype=qry_enc.dtype,
             )
+
+        # [DC-14] gain is exactly 1.0 when the fix is disabled.
+        if self._label_gain != 1.0:
+            sup_ctx = sup_ctx * self._label_gain
+            qry_ctx = qry_ctx * self._label_gain
 
         c_sup = self._project_sup(torch.cat([sup_enc, sup_ctx], dim=-1))   # (B, n_sup, d_attn)
         c_qry = self._project_qry(torch.cat([qry_enc, qry_ctx], dim=-1))   # (B, n_qry, d_attn)
@@ -610,7 +668,7 @@ class CrossAttentionProtoNet(nn.Module):
 
         Interleaving needs a dense c_sup after every block to feed cross-attention,
         scalable softmax needs an explicit logit matrix, and stat recording needs the
-        attention weights — none of which jagged layout provides.  [DC-2]
+        attention weights - none of which jagged layout provides.  [DC-2]
         """
         return (
             self.use_nested_tensors
@@ -629,7 +687,7 @@ class CrossAttentionProtoNet(nn.Module):
         rec = self.collect_attn_stats
 
         if self.attn_order == "interleaved":
-            # (self → cross) per block: the query attends to a support representation
+            # (self -> cross) per block: the query attends to a support representation
             # that is still being enriched, at every depth.  [DC-6]
             for self_layer, cross_layer in zip(self.self_attn_layers,
                                                self.cross_attn_layers):
@@ -658,7 +716,7 @@ class CrossAttentionProtoNet(nn.Module):
         support jagged layout or if an error occurs.
 
         After attention, unpacks to a padded dense tensor for cross-attention (jagged
-        K/V with dense Q is not yet stable in PyTorch — see _CrossAttnLayer docstring).
+        K/V with dense Q is not yet stable in PyTorch - see _CrossAttnLayer docstring).
         """
         try:
             # Unpack batch into per-episode tensors: each (K_i, d_attn)
@@ -682,11 +740,11 @@ class CrossAttentionProtoNet(nn.Module):
         support_labels: torch.Tensor,   # (B, n_sup)
         c_qry: torch.Tensor,            # (B, n_qry, d_attn)
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Euclidean prototypical head — vectorised over the batch.  [DC-7]
+        """Euclidean prototypical head - vectorised over the batch.  [DC-7]
 
         Returns the logit (d_inactive - d_active), not a probability. Its sigmoid is the
         softmax over [-d_a, -d_i] that this head used to return, so predictions are
-        unchanged — but the un-squashed logit is what keeps the loss differentiable when
+        unchanged - but the un-squashed logit is what keeps the loss differentiable when
         the two distances are far apart. See compute_loss_batched.
         """
         active_mask = support_labels > 0.5  # (B, n_sup)
@@ -724,7 +782,7 @@ class CrossAttentionProtoNet(nn.Module):
         Mirrors `PrototypicalNetworkClassification.forward`, which `evaluate.py` calls
         directly on the non-GNN DrugOOD path (`evaluate.py:241`). Without it, DrugOOD
         evaluation of this model raised "Module is missing the required forward
-        function" — the attention model only ever had the batched entry point.
+        function" - the attention model only ever had the batched entry point.
 
         Args:
             support_input:  Tensor(n_sup, D) or PyG Batch(n_sup graphs)
@@ -753,7 +811,7 @@ class CrossAttentionProtoNet(nn.Module):
             query_input:    Tensor(B, n_qry, d_enc)  or  PyG Batch(B*n_qry graphs)
         Returns:
             logits:     (B, n_qry)  log-odds of active; 0 for degenerate episodes
-            valid_mask: (B,) BoolTensor  — False for degenerate (all-one-class) episodes
+            valid_mask: (B,) BoolTensor  - False for degenerate (all-one-class) episodes
         """
         B, n_sup = support_labels.shape
         n_qry = (query_input.shape[1] if isinstance(query_input, torch.Tensor)
@@ -793,7 +851,7 @@ class CrossAttentionProtoNet(nn.Module):
 
         Called by evaluate.py to avoid re-encoding support for every query chunk.
         The label embedding + MLP_F + attention must re-run here because the context
-        model needs labels at attention time — they cannot be factored out.
+        model needs labels at attention time - they cannot be factored out.
 
         distance: "mahalanobis" (default, FS-Mol eval protocol) or "euclidean".
         """
@@ -873,7 +931,7 @@ class CrossAttentionProtoNet(nn.Module):
         # apart (a gap of ~20 under fp16 AMP, ~90 in fp32) a *confidently wrong*
         # prediction produced no gradient at all and the model could not recover. That
         # is the mechanism behind the runs stuck at BCE ~ 6.4 with dAUPRC = 0.000
-        # (TASKS.md 2.8). Post-norm and interleaved attention both make large distances
+        # Post-norm and interleaved attention both make large distances
         # more likely, so this had to be fixed before they became ablatable options.
         # Mathematically the same loss, autocast-safe, and gradient magnitude 1 when the
         # prediction is confidently wrong.

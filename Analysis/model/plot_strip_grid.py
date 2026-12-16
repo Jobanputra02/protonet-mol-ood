@@ -1,9 +1,9 @@
 """
 Configurable per-assay strip plot
 ===================================
-Shows EVERY individual assay's ΔAUPRC — not the mean, not a box summary.
+Shows EVERY individual assay's ΔAUPRC - not the mean, not a box summary.
 Each dot is one assay (averaged across seeds). Jittered horizontally within
-each (support_size × head) group so overlapping points are visible.
+each (support_size x head) group so overlapping points are visible.
 
 Complements plot_boxplot_grid.py (boxes) and plot_line_grid.py (means).
 Use this when you want to see outlier assays, task-level spread, and whether
@@ -44,7 +44,7 @@ TRAIN_DISTANCE = "euclidean"        # "euclidean" | "mahalanobis"
 N_SUPPORT      = 64                 # int or list[int] used during training, e.g. [16, 32, 64]
 SEEDS          = [0, 1, 2]
 
-# Eval split is Butina@0.70 — fixed design choice (config.SCAFFOLD_OOD_CUTOFF).
+# Eval split is Butina@0.70 - fixed design choice (config.SCAFFOLD_OOD_CUTOFF).
 
 ECFP_HEADS = [
     # "ecfp_rf",
@@ -68,7 +68,7 @@ EVAL_SPLITS = [
     "size",
     ]
 
-# Support sizes to include. Fewer sizes → less crowded x-axis.
+# Support sizes to include. Fewer sizes -> less crowded x-axis.
 SUPPORT_SIZES = [16, 32, 64, 128, 256, 512]
 
 # Dot appearance
@@ -76,11 +76,11 @@ DOT_SIZE   = 8      # marker size in points²  (scatter s= parameter)
 DOT_ALPHA  = 0.45   # transparency; lower = easier to see dense regions
 JITTER     = 0.30   # horizontal jitter width (fraction of per-head slot)
 
-# Draw a horizontal line at median per (head × support_size) group?
+# Draw a horizontal line at median per (head x support_size) group?
 SHOW_MEDIAN = True
 # =============================================================================
 
-# ── Style maps (shared palette with the other plotting scripts) ───────────────
+# -- Style maps (shared palette with the other plotting scripts) ---------------
 HEAD_COLOR = {
     "emb_proto_mahalanobis": "#2a78d6",  # blue
     "emb_proto_euclid":      "#1baf7a",  # aqua
@@ -113,7 +113,7 @@ HEAD_SHORT = {
 SPLIT_LABEL = {"random": "Random", "scaffold": "Scaffold (Murcko)", "similarity": "Similarity (Butina@0.70)", "size": "Size"}
 SPLIT_SHORT = {"random": "rand", "scaffold": "scaf", "similarity": "sim", "size": "size"}
 
-# ── Load data ─────────────────────────────────────────────────────────────────
+# -- Load data -----------------------------------------------------------------
 from config import make_run_tag   # noqa: E402
 base_csv = os.path.join(BASELINE_CSV_DIR, "fsmol_test.csv")
 base_df  = pd.read_csv(base_csv) if os.path.exists(base_csv) else None
@@ -141,7 +141,7 @@ if not dfs:
 combined = pd.concat(dfs, ignore_index=True)
 print(f"Loaded {len(dfs)} seed(s) for {run_tag}")
 
-# ── Per-assay means across seeds ─────────────────────────────────────────────
+# -- Per-assay means across seeds ---------------------------------------------
 per_assay = (
     combined[combined["head"].isin(HEADS) & combined["split_type"].isin(EVAL_SPLITS)]
     .groupby(["assay_id", "head", "split_type", "support_size"])["delta_auprc"]
@@ -149,7 +149,7 @@ per_assay = (
     .reset_index()
 )
 
-# ── Layout ────────────────────────────────────────────────────────────────────
+# -- Layout --------------------------------------------------------------------
 n_splits = len(EVAL_SPLITS)
 n_heads  = len(HEADS)
 n_sizes  = len(SUPPORT_SIZES)
@@ -204,7 +204,7 @@ for ax, split in zip(axes, EVAL_SPLITS):
 
 axes[0].set_ylabel("ΔAUPRC (per assay)", fontsize=10)
 
-# ── Legend ────────────────────────────────────────────────────────────────────
+# -- Legend --------------------------------------------------------------------
 legend_handles = [
     mpatches.Patch(facecolor=HEAD_COLOR[h], alpha=0.85, label=HEAD_LABEL[h])
     for h in HEADS
@@ -218,13 +218,13 @@ split_label   = TRAINING_SPLIT.replace("_", "-")
 seed_str      = f"seeds {SEEDS}" if len(SEEDS) > 1 else f"seed {SEEDS[0]}"
 median_note   = "  |  tick = median" if SHOW_MEDIAN else ""
 fig.suptitle(
-    f"FS-Mol Test: Per-Assay ΔAUPRC (individual dots) — {encoder_label} + {split_label}  ({seed_str}{median_note})",
+    f"FS-Mol Test: Per-Assay ΔAUPRC (individual dots) - {encoder_label} + {split_label}  ({seed_str}{median_note})",
     fontsize=11, y=1.02,
 )
 
 plt.tight_layout()
 
-# ── Save ──────────────────────────────────────────────────────────────────────
+# -- Save ----------------------------------------------------------------------
 heads_tag  = "_".join(HEAD_SHORT[h] for h in HEADS)
 splits_tag = "_".join(SPLIT_SHORT[s] for s in EVAL_SPLITS)
 fname      = f"strip_{heads_tag}__{splits_tag}.png"

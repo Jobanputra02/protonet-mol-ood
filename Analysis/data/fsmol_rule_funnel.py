@@ -13,7 +13,7 @@ THE RULE (Stanley et al. 2021, NeurIPS Datasets & Benchmarks)
         enzyme targets      [5, 7]
         other protein targets [4, 6]
   3. if the median lies outside the window, substitute a FIXED pXC50 = 5.0
-     (FS-Mol substitutes; it does not clamp - verified empirically in TASKS.md 4.1)
+     (FS-Mol substitutes; it does not clamp - verified empirically)
   4. assays whose median is outside the window AND which end up strongly
      class-imbalanced are filtered out; the published set keeps assays with an
      active ratio in [0.30, 0.70]

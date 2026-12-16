@@ -1,5 +1,5 @@
 """
-assay_size_table.py — Print a table of how many assays qualify for each support size.
+assay_size_table.py - Print a table of how many assays qualify for each support size.
 
 Usage:
     python Analysis/data/assay_size_table.py

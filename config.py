@@ -11,11 +11,11 @@ Environment overrides (set these in the Condor submit file if needed):
 Run tag format  (use make_run_tag() to build):
     {enc}_{head}_{split}_{distance}_{nsup}_seed{seed}
 
-    enc:      "gnn" | "ecfp"   (use exactly these strings — no "fsmol_gnn")
+    enc:      "gnn" | "ecfp"   (use exactly these strings - no "fsmol_gnn")
     head:     "classification" | "regression"
     split:    "random" | "scaffold" | "similarity"
     distance: "euclidean" | "mahalanobis"
-    nsup:     "16" | "64" | "163264"  (list[int] → digits joined, e.g. [16,32,64] → "163264")
+    nsup:     "16" | "64" | "163264"  (list[int] -> digits joined, e.g. [16,32,64] -> "163264")
     seed:     "seed0" | "seed1" | "seed2"
 
     Example: gnn_classification_similarity_mahalanobis_64_seed1
@@ -37,7 +37,6 @@ import os
 # Pegasus cluster: on conduit2 that path does not exist, so the probe silently fell
 # through to the hardcoded Windows paths and every job failed with a confusing
 # "D:/Thesis/..." not-found error.
-#
 # Override with PTN_ROOT when code and data live in different trees (e.g. code in
 # $HOME, data on fast scratch). Condor submit files should set it explicitly.
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,17 +62,16 @@ FSMOL_TRAIN = os.path.join(FSMOL_DIR, "train")
 FSMOL_VAL   = os.path.join(FSMOL_DIR, "valid")
 FSMOL_TEST  = os.path.join(FSMOL_DIR, "test")
 
-# Design choice: Butina@0.70 sphere-exclusion (justified by split_ood_characterization —
+# Design choice: Butina@0.70 sphere-exclusion (justified by split_ood_characterization -
 # NN-Tanimoto ~0.26 with 95.5% assay retention, best OOD/retention trade-off).
 # Both training (shift-aware episodes) and evaluation use this cutoff.
 SCAFFOLD_OOD_CUTOFF  = 0.70
 SCAFFOLD_OOD_VARIANT = "butina_c70"   # filename tag for CSVs
 
 # ---------------------------------------------------------------------------
-# Support-set class composition  (TASKS.md 5.2 / 5.3)
+# Support-set class composition
 # ---------------------------------------------------------------------------
 # How the active/inactive composition of a support (context) set is chosen.
-#
 #   "proportional"  keep the assay's natural active fraction, guaranteeing >=1 of the
 #                   minority class. This is what episodic TRAINING does
 #                   (StratifiedShuffleSplit in EpisodeSampler), what the FS-Mol paper
@@ -86,18 +84,104 @@ SCAFFOLD_OOD_VARIANT = "butina_c70"   # filename tag for CSVs
 #                   16 leaves the inactive prototype built from ~1-3 molecules and the
 #                   ranking metrics then measure prototype noise rather than the
 #                   representation. Keep it as a reported ABLATION, not the default.
-#
 # Why this is a single central knob: DrugOOD evaluation previously hardcoded 50/50 while
 # training sampled proportionally, and the code comment claimed the two matched. They did
 # not, so every DrugOOD number was produced under a support distribution the model had
 # never trained on. Train and eval must read the same setting.
-#
 # Override per run with PTN_SUPPORT_SAMPLING so the ablation needs no code edit.
 SUPPORT_SAMPLING = os.environ.get("PTN_SUPPORT_SAMPLING", "proportional")
 if SUPPORT_SAMPLING not in ("proportional", "balanced"):
     raise ValueError(
         f"PTN_SUPPORT_SAMPLING must be 'proportional' or 'balanced', "
         f"got {SUPPORT_SAMPLING!r}")
+
+# ---------------------------------------------------------------------------
+# Splits: TWO INDEPENDENT LEVELS, both always in effect
+# ---------------------------------------------------------------------------
+# These were previously named `mic_split` and `training_split`, which hid the fact that
+# they operate at different levels and are not alternatives to each other. Every run
+# chooses one value of each.
+#   TASK-LEVEL SPLIT      which ASSAYS are train / val / test
+#   MOLECULE-LEVEL SPLIT  how support and query molecules are drawn WITHIN one assay
+# ---------------------------------------------------------------------------
+# TASK_LEVEL_SPLIT - which assays the model may train on
+# ---------------------------------------------------------------------------
+# A model never sees a test assay during training; this split is what makes the
+# benchmark few-shot in the first place.
+#   "default"    Use the dataset's own prescribed task split.
+#                FS-Mol: the official fsmol-0.1.json folds (4,938 train / 40 valid /
+#                157 test). This is the ONLY legal value for dataset="fsmol" - FS-Mol
+#                ships its task split already fixed, and changing it would break
+#                comparability with every published FS-Mol baseline.
+#   "random"     (= legacy split A) assays assigned at random
+#   "document"   (= legacy split B) held out by source document, so train and test
+#                share no publication
+#   "time"       (= legacy split C) held out by time: train on older assays, test on
+#                newer ones
+#   "organism"   (= legacy split D) held out by target organism
+#   "gram"       (= legacy split E) held out by gram stain (gram-positive vs negative)
+# The five named options are MIC-ONLY (curated_mic / chembl36_mic). Those datasets are
+# ours, so we had to construct the task split ourselves, which is why they have five
+# options and FS-Mol has none. There is no FS-Mol equivalent of "organism" or "gram".
+TASK_LEVEL_SPLITS = ("default", "random", "document", "time", "organism", "gram")
+
+# Named option -> the single-letter code stored in mic_splits.json and used in output
+# paths (outputs/<dataset>_split<LETTER>/...). Kept as letters so checkpoints and CSVs
+# written before this rename stay findable.
+TASK_LEVEL_SPLIT_CODES = {
+    "random":   "A",
+    "document": "B",
+    "time":     "C",
+    "organism": "D",
+    "gram":     "E",
+}
+
+# ---------------------------------------------------------------------------
+# MOLECULE_LEVEL_SPLIT - how one assay's molecules become support and query
+# ---------------------------------------------------------------------------
+# Applies to EVERY dataset, orthogonally to TASK_LEVEL_SPLIT. This is the "shift-aware
+# training" knob: it decides whether the query molecules in a training
+# episode are drawn from the same chemical region as the support or a held-out one.
+#   "random"      support and query drawn i.i.d. from the assay - the in-distribution
+#                 control condition
+#   "scaffold"    query holds out whole Bemis-Murcko scaffolds that are absent from the
+#                 support set
+#   "similarity"  query holds out Butina clusters at the SCAFFOLD_OOD_CUTOFF above that
+#                 are absent from the support set
+# Note this is the TRAINING-time episode construction. Evaluation independently sweeps
+# four eval splits (random / scaffold / similarity / size) regardless of what was used
+# for training, so a single run yields the full evaluation table.
+MOLECULE_LEVEL_SPLITS = ("random", "scaffold", "similarity")
+
+
+def resolve_task_level_split(dataset: str, task_level_split: str) -> str:
+    """Map a TASK_LEVEL_SPLIT name to its letter code, enforcing dataset compatibility.
+
+    Returns the letter used in mic_splits.json and in output paths. For dataset="fsmol"
+    the return value is unused (FS-Mol reads its folds from FSMOL_TASK_LIST) but is
+    still defined so callers can print it unconditionally.
+
+    Raises ValueError on a dataset/split pairing that cannot mean anything, which is the
+    point of this function: before the rename, running a MIC dataset without naming a
+    split silently fell through to letter "A" (the random split) and produced a run that
+    looked like an OOD experiment but was not one.
+    """
+    if task_level_split not in TASK_LEVEL_SPLITS:
+        raise ValueError(
+            f"task_level_split must be one of {TASK_LEVEL_SPLITS}, "
+            f"got {task_level_split!r}")
+    if dataset == "fsmol":
+        if task_level_split != "default":
+            raise ValueError(
+                f"task_level_split={task_level_split!r} is MIC-only. FS-Mol's task split "
+                f"is fixed by fsmol-0.1.json; use task_level_split='default'.")
+        return "A"   # unused for fsmol
+    if task_level_split == "default":
+        raise ValueError(
+            f"dataset={dataset!r} has no prescribed task split, so 'default' is not "
+            f"meaningful. Choose one of {sorted(TASK_LEVEL_SPLIT_CODES)}.")
+    return TASK_LEVEL_SPLIT_CODES[task_level_split]
+
 
 OUTPUT_DIR       = os.path.join(REPO_ROOT, "outputs")
 BASELINE_CSV_DIR = os.path.join(OUTPUT_DIR, "baselines", "csvs")

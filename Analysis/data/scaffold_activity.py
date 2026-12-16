@@ -1,4 +1,4 @@
-﻿"""
+"""
 Scaffold-Activity Degeneracy Analysis
 ======================================
 ONE QUESTION: does scaffold membership predict the activity label? If yes, a
@@ -113,7 +113,7 @@ def assign_context_query(df: pd.DataFrame, n_support: int,
                          rng: np.random.RandomState) -> pd.DataFrame | None:
     """
     Scaffold-based split: shuffle scaffold groups, assign groups to context
-    until context has >= n_support molecules, remaining groups → query.
+    until context has >= n_support molecules, remaining groups -> query.
     Returns df with 'role' column, or None if query has < 8 molecules.
     """
     groups = df.groupby("scaffold")["mol_idx"].apply(list).to_dict()
@@ -248,7 +248,7 @@ def main() -> None:
                label=f"median = {cv.median():.3f}")
     ax.axvline(cv.mean(),   color="orange",  linestyle="--", linewidth=1.5,
                label=f"mean   = {cv.mean():.3f}")
-    ax.set_xlabel("Cramér's V  (scaffold group → activity label)", fontsize=11)
+    ax.set_xlabel("Cramér's V  (scaffold group -> activity label)", fontsize=11)
     ax.set_ylabel("Number of assays", fontsize=11)
     ax.set_title(
         f"Scaffold-Activity Degeneracy - FS-Mol Training Tasks  (n={len(cv)} assays)\n"

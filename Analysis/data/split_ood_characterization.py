@@ -100,7 +100,7 @@ def _topk_tanimoto(sup_fp, qry_fp, k=3):
 
 
 def _mean_all_tanimoto(sup_fp, qry_fp):
-    """Mean of ALL (query, support) pairs — most stable, least sensitive to support size."""
+    """Mean of ALL (query, support) pairs - most stable, least sensitive to support size."""
     return _tanimoto_matrix(sup_fp, qry_fp).mean(1)  # (n_query,) row means
 
 

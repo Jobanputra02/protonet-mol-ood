@@ -1,4 +1,4 @@
-﻿"""
+"""
 Fixed-Assay-Set Curves
 =======================
 The support-size sweep is reported over different assay populations at each x-tick

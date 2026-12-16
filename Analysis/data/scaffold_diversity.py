@@ -1,4 +1,4 @@
-﻿"""
+"""
 Per-Task Scaffold Diversity - FS-Mol All Splits
 ================================================
 ONE QUESTION: how scaffold-diverse is each task (assay)? This sets how much
@@ -14,7 +14,7 @@ Only exact-measurement molecules (Relation == "=") are counted.
 
 Outputs saved to FIGURES_DIR / RESULTS_DIR (from config.py):
     scaffold_diversity_per_task_all_splits.csv    - per-assay stats (all numbers; summary printed to stdout)
-    fig_scaffold_distributions.png                - 4-row × 3-col histograms (molecules, scaffolds, diversity ratio, mols/scaffold); x-axes clipped at 99th pct for count metrics
+    fig_scaffold_distributions.png                - 4-row x 3-col histograms (molecules, scaffolds, diversity ratio, mols/scaffold); x-axes clipped at 99th pct for count metrics
 
 Usage:
     python Analysis/data/scaffold_diversity.py
@@ -156,7 +156,7 @@ if __name__ == "__main__":
     split_colors   = {"train": "steelblue", "valid": "orange", "test": "tomato"}
     splits_present = [s for s in ("train", "valid", "test") if s in combined["split"].values]
 
-    # ── Figure 1: distribution histograms (4 rows × 3 cols) ──────────────────
+    # -- Figure 1: distribution histograms (4 rows x 3 cols) ------------------
     # x-axes clipped at 99th percentile for count metrics to avoid outlier squish.
     CLIP_PCT = 99
     metrics_hist = [

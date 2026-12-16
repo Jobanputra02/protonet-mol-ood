@@ -6,7 +6,7 @@ ONE QUESTION: for every dataset and every defensible way of turning continuous a
 values into active/inactive labels, how balanced are the resulting tasks, and how many
 are usable for few-shot episodes?
 
-Option 0 is the label the dataset already ships (see TASKS.md 4.0 for who made it).
+Option 0 is the label the dataset already ships.
 Options 1-7 are computed by us from the dataset's continuous column, so every dataset
 with a continuous value can be compared on equal terms.
 
@@ -117,7 +117,7 @@ def o7_quantile(v):
 def o8_fsmol_enzyme(v):
     """FS-Mol's enzyme window. Its [4,6] non-enzyme counterpart is option 3.
     Replaced an earlier invented [3.5,7.5] window: pXC50 3.5 is 316 uM, which has no
-    basis in the literature for affinity data (TASKS.md 4.7).
+    basis in the literature for affinity data.
     """
     return _windowed(v, 5, 7, "fixed")
 

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Configurable baseline-grid line plot
 =====================================
 ONE FIGURE per model run. Each line = (head, eval_split) combination.
@@ -42,7 +42,7 @@ TRAIN_DISTANCE = "euclidean"        # "euclidean" | "mahalanobis"
 N_SUPPORT      = 64                 # int or list[int] used during training, e.g. [16, 32, 64]
 SEEDS          = [0, 1, 2]
 
-# Eval split is Butina@0.70 — fixed design choice (config.SCAFFOLD_OOD_CUTOFF).
+# Eval split is Butina@0.70 - fixed design choice (config.SCAFFOLD_OOD_CUTOFF).
 
 # Pick any subset of the 7 available heads:
 ECFP_HEADS = [
@@ -81,7 +81,7 @@ ERROR_BARS = "assays"
 
 SUPPORT_SIZES = [16, 32, 64, 128, 256, 512]
 
-# ── Style maps ────────────────────────────────────────────────────────────────
+# -- Style maps ----------------------------------------------------------------
 HEAD_COLOR = {
     "emb_proto_mahalanobis": "#2a78d6",  # blue
     "emb_proto_euclid":      "#1baf7a",  # aqua
@@ -126,7 +126,7 @@ HEAD_SHORT  = {
 }
 SPLIT_SHORT = {"random": "rand", "scaffold": "scaf", "similarity": "sim", "size": "size"}
 
-# ── Load data ─────────────────────────────────────────────────────────────────
+# -- Load data -----------------------------------------------------------------
 # emb heads live in <run_tag>/csvs/fsmol_test.csv; the model-free ECFP baselines
 # live once in baselines/csvs/fsmol_test.csv. Merge them per seed.
 from config import make_run_tag   # noqa: E402
@@ -156,7 +156,7 @@ if not dfs:
 combined = pd.concat(dfs, ignore_index=True)
 print(f"Loaded {len(dfs)} seed(s) for {run_tag}")
 
-# ── Compute mean +/- std ─────────────────────────────────────────────────────
+# -- Compute mean +/- std -----------------------------------------------------
 records = []
 for head in HEADS:
     for split in EVAL_SPLITS:
@@ -191,7 +191,7 @@ stats = pd.DataFrame(records)
 if stats.empty:
     raise ValueError("No data after filtering - check HEADS / EVAL_SPLITS / SEEDS.")
 
-# ── Plot ──────────────────────────────────────────────────────────────────────
+# -- Plot ----------------------------------------------------------------------
 fig, ax = plt.subplots(figsize=(8, 5))
 
 for head in HEADS:
@@ -216,10 +216,10 @@ for head in HEADS:
             elinewidth=1.0,
         )
 
-# ── Reference line ─────────────────────────────────────────────────────────────
+# -- Reference line -------------------------------------------------------------
 ax.axhline(0, color="gray", linestyle="--", linewidth=0.8, alpha=0.5)
 
-# ── Two-part legend ───────────────────────────────────────────────────────────
+# -- Two-part legend -----------------------------------------------------------
 head_handles = [
     Line2D([0], [0], color=HEAD_COLOR[h], marker=HEAD_MARKER[h],
            markersize=5, linewidth=1.8, label=HEAD_LABEL[h])
@@ -237,7 +237,7 @@ ax.add_artist(leg1)
 ax.legend(handles=split_handles, title="Eval split", loc="upper right",
           fontsize=8, title_fontsize=8, framealpha=0.9)
 
-# ── Labels & formatting ───────────────────────────────────────────────────────
+# -- Labels & formatting -------------------------------------------------------
 encoder_label = "GNN" if "gnn" in ENCODER else "ECFP"
 split_label   = TRAINING_SPLIT.replace("_", "-")
 eb_note = (
@@ -268,7 +268,7 @@ if eb_note:
                 xytext=(0, -36), textcoords="offset points")
 plt.tight_layout()
 
-# ── Save ──────────────────────────────────────────────────────────────────────
+# -- Save ----------------------------------------------------------------------
 heads_tag  = "_".join(HEAD_SHORT[h] for h in HEADS)
 splits_tag = "_".join(SPLIT_SHORT[s] for s in EVAL_SPLITS)
 fname      = f"lineplot_{heads_tag}__{splits_tag}.png"

@@ -11,7 +11,7 @@ beyond the cut is printed on the figure so nothing is hidden. Use --max-x to cha
 
 A task is one (assay_chembl_id, standard_type) pair, counting only rows whose
 `target_transformed_type` is a p-scale transform (pchembl_value / pmic / pmic_nm) -
-mixing transform types inside a task would mix scales (TASKS.md 4.6.1).
+mixing transform types inside a task would mix scales.
 
 Usage
 -----

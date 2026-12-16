@@ -24,7 +24,7 @@ Three layers, cheapest first:
   3. test_pipeline.py       End-to-end on real FS-Mol / MIC data: episodic training in a
                             subprocess per config, then reload + evaluate. ~20+ minutes.
 
-On Windows, layer 3 needs PTN_NUM_WORKERS=0 (see TASKS.md section 9.5); this runner sets
+On Windows, layer 3 needs PTN_NUM_WORKERS=0; this runner sets
 it automatically on win32. Do NOT set it on the cluster - there, match request_cpus.
 """
 import os
@@ -57,7 +57,7 @@ def main():
     env.setdefault("PYTHONIOENCODING", "utf-8")
     if sys.platform == "win32":
         # Spawn-based DataLoader workers each load torch + CUDA DLLs and exhaust the
-        # Windows paging file. See TASKS.md section 9.5.
+        # Windows paging file.
         env["PTN_NUM_WORKERS"] = "0"
 
     results = []

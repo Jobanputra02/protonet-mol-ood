@@ -4,8 +4,8 @@ Cross-Attention In-Context Learning model training and evaluation.
 
 Edit the CONFIG block, then: python main_attention.py
 
-Architecture: label-conditioned support encoding → self-attention (support) →
-cross-attention (query attends to support) → PN head.
+Architecture: label-conditioned support encoding -> self-attention (support) ->
+cross-attention (query attends to support) -> PN head.
 
     SKIP_TRAINING | EMB_HEADS   | action
     --------------+-------------+------------------------------------------
@@ -18,6 +18,8 @@ import os
 import torch
 
 from config import (FSMOL_TRAIN, FSMOL_VAL, FSMOL_TEST, DRUGOOD_DIR,
+                    TASK_LEVEL_SPLITS, MOLECULE_LEVEL_SPLITS,
+                    TASK_LEVEL_SPLIT_CODES, resolve_task_level_split,
                     run_ckpt_dir, run_csv_dir, make_run_tag, SUPPORT_SAMPLING)
 from data import load_fsmol_split, load_drugood_split
 from model import ECFPEncoder, FSMolGNNEncoder
@@ -33,17 +35,27 @@ from evaluate import (evaluate_fsmol_test_grid, evaluate_drugood_multiscale,
 # CONFIG
 # =============================================================================
 ENCODER        = "ecfp"    # "ecfp" | "gnn"
-TRAINING_SPLIT = "random"  # "random" | "scaffold" | "similarity"
 N_SUPPORT      = 64        # int  OR  list[int] e.g. [16, 32, 64]
 SEED           = 0
 SKIP_TRAINING  = False
 
-# ── Dataset ───────────────────────────────────────────────────────────────────
+# -- Dataset -------------------------------------------------------------------
 # "fsmol"       : 26,868 train assays from FS-Mol (established benchmark)
 # "curated_mic" : curated_mic_assays_balanced.csv  (~1,400 assays, pre-labeled)
 # "chembl36_mic": chembl36_curated.csv MIC subset  (~8,400 assays, larger/noisier)
 DATASET   = "fsmol"   # "fsmol" | "curated_mic" | "chembl36_mic"
-MIC_SPLIT = "A"       # for curated_mic / chembl36_mic: "A"=random "B"=doc "C"=time "D"=organism "E"=gram
+
+# -- Splits: two independent levels, both always in effect ---------------------
+# Full semantics, option lists and the dataset compatibility rule are documented in
+# config.py. In short:
+#   TASK_LEVEL_SPLIT      which ASSAYS are train/val/test.
+#                         "default" (FS-Mol only, the official fsmol-0.1.json folds)
+#                         | "random" | "document" | "time" | "organism" | "gram"
+#                           (MIC only - those five are legacy splits A-E)
+#   MOLECULE_LEVEL_SPLIT  how support and query are drawn WITHIN one assay; the
+#                         shift-aware training knob. "random" | "scaffold" | "similarity"
+TASK_LEVEL_SPLIT     = "default"
+MOLECULE_LEVEL_SPLIT = "random"
 
 _MIC_CSVS = {
     "curated_mic":  "data/custom/curated_mic_assays_balanced.csv",
@@ -53,7 +65,7 @@ _MIC_SPLITS_JSONS = {
     "curated_mic":  "data/custom/mic_splits.json",
     "chembl36_mic": "data/custom/mic_splits_chembl36.json",
 }
-# Column configs passed to MicAssayStore — keys match MicAssayStore.__init__ kwargs
+# Column configs passed to MicAssayStore - keys match MicAssayStore.__init__ kwargs
 _MIC_STORE_CONFIGS = {
     "curated_mic": {
         "assay_col": "assay_chembl_id",
@@ -67,7 +79,7 @@ _MIC_STORE_CONFIGS = {
         "assay_col": "group",
         "smiles_col": "canonical_smiles",
         "label_col": "target_transformed",
-        "label_threshold": 6.0,      # pMIC >= 6  →  MIC <= 1 µM (potent)
+        "label_threshold": 6.0,      # pMIC >= 6  ->  MIC <= 1 µM (potent)
         "filter_col": "standard_type",
         "filter_val": "MIC",
     },
@@ -79,11 +91,11 @@ D_LABEL    = 16    # label embedding dim
 N_HEADS    = 4     # attention heads (self- and cross-attention)
 N_SELF     = 1     # self-attention layers over labeled support
 N_CROSS    = 1     # cross-attention layers (query attends to support)
-MLP_HIDDEN = 256   # hidden dim of MLP_F (encoder_out + label → D_ATTN)
+MLP_HIDDEN = 256   # hidden dim of MLP_F (encoder_out + label -> D_ATTN)
 DROPOUT    = 0.1
 USE_FFN    = False  # add FFN sublayer after each attention layer [DC-5]
 
-# Design-choice ablation flags — see context_model.py docstring for [DC-n] rationale.
+# Design-choice ablation flags - see context_model.py docstring for [DC-n] rationale.
 # Every one of these is also a CLI flag, so the ablation grid is driven from the
 # submit file without editing this block.
 QUERY_LABEL_MODE    = "unknown_token"  # [DC-1]  "unknown_token" | "mask"
@@ -94,16 +106,27 @@ ATTN_ORDER          = "sequential"     # [DC-6]  "sequential" | "interleaved"
 SOFTMAX_MODE        = "standard"       # [DC-10] "standard" | "ssmax" | "qassmax"
 SHARE_FINAL_NORM    = True             # [DC-12] one metric space for support+query
 LOGIT_SCALE         = "sqrt_d"         # [DC-13] "sqrt_d" | "none" | "learned"
-# [DC-11] attention diagnostics are not a training knob — see
+# [DC-14] Target fraction of MLP_F input variance carried by the label block.
+# 0.0 = disabled, reproducing the original behaviour exactly. The measured split is
+# ECFP 2.9%/97.1% (molecule drowned) and GNN 99.9%/0.1% (label drowned), i.e.
+# pathological in OPPOSITE directions, so the two encoders are not comparable until
+# this is set. 0.2 is the suggested starting value. See context_model.py [DC-14].
+LABEL_BALANCE       = 0.0              # [DC-14] 0.0 disables; try 0.2
+# Which head's val delta AUPRC drives model selection.
+# PN-M is the FS-Mol protocol head and the one that discriminates between configs;
+# d_attn=512 is a tie on PN-E (p=0.183) but -0.0320 on PN-M, so selecting on PN-E
+# lets a badly-conditioned configuration through. Both logged, never averaged.
+VAL_SELECT_HEAD     = "mahalanobis"    # "mahalanobis" | "euclidean"
+# [DC-11] attention diagnostics are not a training knob - see
 # Analysis/model/attention_stats.py, which owns that sweep.
 
-# Optimisation stability (TASKS.md §2.8). WARMUP_STEPS>0 and LR_ATTN are the levers
+# Optimisation stability. WARMUP_STEPS>0 and LR_ATTN are the levers
 # for the Attn+ECFP divergence on curated_mic splits C/D.
 WARMUP_STEPS = 0        # linear LR warmup over this many optimizer steps
 GRAD_CLIP    = 10.0     # max grad-norm; <=0 disables
 LR_ATTN      = None     # separate LR for attention/MLP params; None = same as encoder
 
-# Training length (TASKS.md 2.13.4). train.py early-stops on val dAUPRC with
+# Training length. train.py early-stops on val dAUPRC with
 # patience=50 for fsmol+GNN and keeps the best-val checkpoint, so N_EPOCHS is a CAP,
 # not a target. The 100-epoch screening grid hit this cap while val was still
 # climbing, which made the PTN comparison budget-limited rather than architectural.
@@ -154,7 +177,7 @@ def _build_encoder(train_data):
 
 
 def _get_train_val_data():
-    """Return (train_data, val_data) — file lists (FS-Mol) or MicEpisodeDatasets."""
+    """Return (train_data, val_data) - file lists (FS-Mol) or MicEpisodeDatasets."""
     if DATASET == "fsmol":
         return _assay_files(FSMOL_TRAIN, "train"), _assay_files(FSMOL_VAL, "valid")
     from mic_loader import MicAssayStore, MicEpisodeDataset, MicGraphEpisodeDataset, load_mic_split
@@ -223,14 +246,34 @@ def _arch_suffix() -> str:
         parts.append(f"lra{LR_ATTN:g}")
     # d_attn is the dimension of the metric space the PN head computes distances in.
     # PTN's head works in the encoder's 512-d output, so a d_attn=512 arm is what makes
-    # the PTN-vs-attention comparison dimension-matched (TASKS.md 2.13.5). Without this
+    # the PTN-vs-attention comparison dimension-matched. Without this
     # in the tag, that arm overwrites the d_attn=256 baseline's checkpoint and CSVs.
     if D_ATTN != 256:
         parts.append(f"d{D_ATTN}")
     if MLP_HIDDEN != 256:
         parts.append(f"mh{MLP_HIDDEN}")
+    # Attention-block capacity. These were settable from the
+    # CLI but absent here, so a random search over them would have resolved every trial
+    # to the same outputs/<run_tag>/ folder and overwritten each previous trial. Same
+    # bug class as the d_attn collision above.
+    if N_HEADS != 4:
+        parts.append(f"h{N_HEADS}")
+    if N_SELF != 1:
+        parts.append(f"ns{N_SELF}")
+    if N_CROSS != 1:
+        parts.append(f"nc{N_CROSS}")
+    if D_LABEL != 16:
+        parts.append(f"dl{D_LABEL}")
+    if DROPOUT != 0.1:
+        parts.append(f"do{DROPOUT:g}")
+    # [DC-14] changes the trained weights, so it must separate output folders.
+    if LABEL_BALANCE:
+        parts.append(f"lb{LABEL_BALANCE:g}")
+    # See main_ptn.py: PN-M selection is a different experiment from PN-E selection.
+    if VAL_SELECT_HEAD == "mahalanobis":
+        parts.append("valm")
     # A longer run is a different experiment, not a continuation: the checkpoint holds
-    # whichever epoch won on val. Keep it in its own folder (TASKS.md 2.13.4).
+    # whichever epoch won on val. Keep it in its own folder.
     if N_EPOCHS != 100:
         parts.append(f"ep{N_EPOCHS}")
     return "_" + "_".join(parts)
@@ -251,14 +294,28 @@ if __name__ == "__main__":
     # Command-line args override the CONFIG block above (useful for cluster job arrays).
     _p = argparse.ArgumentParser()
     _p.add_argument("--dataset",        default=DATASET,        choices=["fsmol","curated_mic","chembl36_mic"])
-    _p.add_argument("--mic_split",      default=MIC_SPLIT,      choices=["A","B","C","D","E"])
     _p.add_argument("--encoder",        default=ENCODER,        choices=["ecfp", "gnn"])
-    _p.add_argument("--training_split", default=TRAINING_SPLIT, choices=["random", "scaffold", "similarity"])
+    # The two split levels. See the CONFIG block above and config.py for semantics.
+    _p.add_argument("--task_level_split",     default=TASK_LEVEL_SPLIT,
+                    choices=list(TASK_LEVEL_SPLITS),
+                    help="which ASSAYS are train/val/test: 'default' for fsmol, one of "
+                         "random/document/time/organism/gram for MIC")
+    _p.add_argument("--molecule_level_split", default=MOLECULE_LEVEL_SPLIT,
+                    choices=list(MOLECULE_LEVEL_SPLITS),
+                    help="how support/query are drawn WITHIN an assay (shift-aware "
+                         "training): random/scaffold/similarity")
+    # Deprecated aliases, hidden from --help. Submit files already written pass these
+    # names; see main_ptn.py for the full note.
+    _p.add_argument("--mic_split",      default=None, choices=["A","B","C","D","E"],
+                    help=argparse.SUPPRESS)
+    _p.add_argument("--training_split", default=None,
+                    choices=["random", "scaffold", "similarity"],
+                    help=argparse.SUPPRESS)
     def _n_support(v):
         """int, or a comma list for a deliberate multi-size schedule ("16,32,64").
 
         With skip-don't-shrink the gate applies to the DRAWN size, so a list varies
-        only the schedule - not the task pool (TASKS.md 2.12.6).
+        only the schedule - not the task pool.
         """
         for sep in ("+", ","):          # "+" avoids embedding a comma in a
             if sep in v:               # comma-delimited Condor queue row
@@ -296,6 +353,17 @@ if __name__ == "__main__":
     # If mlp_f_hidden < d_attn the output is confined to a lower-dimensional affine
     # subspace, so a d_attn=512 arm would not really give a 512-d metric space.
     _p.add_argument("--mlp_f_hidden",   default=MLP_HIDDEN, type=int)
+    _p.add_argument("--d_label",        default=D_LABEL,    type=int,
+                    help="label embedding dim")
+    _p.add_argument("--dropout",        default=DROPOUT,    type=float,
+                    help="attention-block dropout")
+    _p.add_argument("--val_select_head", default=VAL_SELECT_HEAD,
+                    choices=["mahalanobis", "euclidean"],
+                    help="head whose val dAUPRC drives model selection "
+                         "; both are always logged")
+    _p.add_argument("--label_balance",  default=LABEL_BALANCE, type=float,
+                    help="[DC-14] target label share of MLP_F input variance; "
+                         "0.0 disables (default), 0.2 balances the two encoders")
     # Optimisation stability
     _p.add_argument("--warmup_steps",   default=WARMUP_STEPS, type=int)
     _p.add_argument("--grad_clip",      default=GRAD_CLIP,    type=float)
@@ -309,9 +377,16 @@ if __name__ == "__main__":
                     help="print the resolved configuration and exit")
     _a = _p.parse_args()
     DATASET             = _a.dataset
-    MIC_SPLIT           = _a.mic_split
     ENCODER             = _a.encoder
-    TRAINING_SPLIT      = _a.training_split
+    if _a.mic_split is not None:        # deprecated alias -> named option
+        _by_code = {v: k for k, v in TASK_LEVEL_SPLIT_CODES.items()}
+        TASK_LEVEL_SPLIT = _by_code[_a.mic_split]
+    else:
+        TASK_LEVEL_SPLIT = _a.task_level_split
+    MOLECULE_LEVEL_SPLIT = _a.training_split or _a.molecule_level_split
+    # Letter code for mic_splits.json and output paths; also validates the pairing.
+    MIC_SPLIT           = resolve_task_level_split(DATASET, TASK_LEVEL_SPLIT)
+    TRAINING_SPLIT      = MOLECULE_LEVEL_SPLIT
     N_SUPPORT           = _a.n_support
     SEED                = _a.seed
     FSMOL_TASKS         = _a.fsmol_tasks
@@ -328,6 +403,10 @@ if __name__ == "__main__":
     D_ATTN, N_HEADS     = _a.d_attn, _a.n_heads
     N_SELF, N_CROSS     = _a.n_self, _a.n_cross
     MLP_HIDDEN          = _a.mlp_f_hidden
+    D_LABEL             = _a.d_label
+    DROPOUT             = _a.dropout
+    LABEL_BALANCE       = _a.label_balance
+    VAL_SELECT_HEAD     = _a.val_select_head
     WARMUP_STEPS        = _a.warmup_steps
     GRAD_CLIP           = _a.grad_clip
     LR_ATTN             = _a.lr_attn
@@ -344,7 +423,8 @@ if __name__ == "__main__":
         ckpt_dir = run_ckpt_dir(f"{DATASET}_split{MIC_SPLIT}/{run_tag}")
     save_path = os.path.join(ckpt_dir, "model.pt")
 
-    print(f"main_attention.py | dataset={DATASET}  mic_split={MIC_SPLIT}  {run_tag}")
+    print(f"main_attention.py | dataset={DATASET}  task_level_split={TASK_LEVEL_SPLIT}"
+          f"  molecule_level_split={MOLECULE_LEVEL_SPLIT}  {run_tag}")
     print(f"  d_attn={D_ATTN}  n_heads={N_HEADS}  n_self={N_SELF}  n_cross={N_CROSS}"
           f"  mlp_hidden={MLP_HIDDEN}  use_ffn={USE_FFN}")
     print(f"  [DC-1] query_label_mode={QUERY_LABEL_MODE}   "
@@ -369,6 +449,7 @@ if __name__ == "__main__":
             d_attn=D_ATTN, d_label=D_LABEL, n_heads=N_HEADS,
             n_self_layers=N_SELF, n_cross_layers=N_CROSS,
             mlp_f_hidden=MLP_HIDDEN, dropout=DROPOUT, use_ffn=USE_FFN,
+            label_balance=LABEL_BALANCE,
             query_label_mode=QUERY_LABEL_MODE, use_nested_tensors=USE_NESTED_TENSORS,
             norm_position=NORM_POSITION, separate_mlp_f=SEPARATE_MLP_F,
             attn_order=ATTN_ORDER, softmax_mode=SOFTMAX_MODE,
@@ -391,6 +472,7 @@ if __name__ == "__main__":
             d_attn=D_ATTN, d_label=D_LABEL, n_heads=N_HEADS,
             n_self_layers=N_SELF, n_cross_layers=N_CROSS,
             mlp_f_hidden=MLP_HIDDEN, dropout=DROPOUT, use_ffn=USE_FFN,
+            label_balance=LABEL_BALANCE,
             query_label_mode=QUERY_LABEL_MODE,
             use_nested_tensors=USE_NESTED_TENSORS,
             norm_position=NORM_POSITION,
@@ -399,7 +481,7 @@ if __name__ == "__main__":
             softmax_mode=SOFTMAX_MODE,
             share_final_norm=SHARE_FINAL_NORM,
             logit_scale=LOGIT_SCALE,
-            collect_attn_stats=False,   # never during training — forces the slow path
+            collect_attn_stats=False,   # never during training - forces the slow path
         )
         # Saved into the checkpoint so evaluate.py rebuilds the exact same architecture.
         # Any flag missing here would silently fall back to its loader default.
@@ -409,6 +491,7 @@ if __name__ == "__main__":
             "d_attn": D_ATTN, "d_label": D_LABEL, "n_heads": N_HEADS,
             "n_self_layers": N_SELF, "n_cross_layers": N_CROSS,
             "mlp_f_hidden": MLP_HIDDEN, "dropout": DROPOUT, "use_ffn": USE_FFN,
+            "label_balance": LABEL_BALANCE,
             "query_label_mode": QUERY_LABEL_MODE,
             "use_nested_tensors": USE_NESTED_TENSORS,
             "norm_position": NORM_POSITION,
@@ -427,6 +510,7 @@ if __name__ == "__main__":
             save_path=save_path, training_split=TRAINING_SPLIT, seed=SEED,
             train_distance="euclidean", model=ctx_model, model_config=ctx_cfg,
             warmup_steps=WARMUP_STEPS, grad_clip=GRAD_CLIP, lr_attn=LR_ATTN,
+            val_select_head=VAL_SELECT_HEAD,
         )
         model.eval()
 

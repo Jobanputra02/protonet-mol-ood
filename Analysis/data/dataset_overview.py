@@ -1,4 +1,4 @@
-﻿"""
+"""
 Dataset Overview - FS-Mol & DrugOOD
 =====================================
 ONE QUESTION: what do the datasets look like and how much survives filtering?
@@ -396,7 +396,7 @@ def plot_size_vs_fraction_exact(df: pd.DataFrame) -> None:
 # =============================================================================
 
 if __name__ == "__main__":
-    # ── Scan FS-Mol splits ────────────────────────────────────────────────────
+    # -- Scan FS-Mol splits ----------------------------------------------------
     all_dfs = []
     for split in SPLITS_TO_SCAN:
         split_dir = os.path.join(FSMOL_DIR, split)
@@ -412,7 +412,7 @@ if __name__ == "__main__":
 
     print_correlation(fsmol_df)
 
-    # ── Load DrugOOD ─────────────────────────────────────────────────────────
+    # -- Load DrugOOD ---------------------------------------------------------
     print("\nLoading DrugOOD statistics...")
     assay_dfs, domain_dfs = [], []
     for shift_type, fname in DRUGOOD_FILES.items():
@@ -425,21 +425,21 @@ if __name__ == "__main__":
     drugood_assay_df  = pd.concat(assay_dfs,  ignore_index=True)
     drugood_domain_df = pd.concat(domain_dfs, ignore_index=True)
 
-    # ── Save CSVs ─────────────────────────────────────────────────────────────
+    # -- Save CSVs -------------------------------------------------------------
     fsmol_df.to_csv(os.path.join(RESULTS_DIR, "data_loss_per_assay.csv"), index=False)
     fsmol_stats_df.to_csv(os.path.join(RESULTS_DIR, "assay_sizes_fsmol.csv"), index=False)
     drugood_assay_df.to_csv(os.path.join(RESULTS_DIR, "assay_sizes_drugood_by_assay.csv"), index=False)
     drugood_domain_df.to_csv(os.path.join(RESULTS_DIR, "assay_sizes_drugood_by_domain.csv"), index=False)
     print("\nCSVs saved to", RESULTS_DIR)
 
-    # ── Summary tables ────────────────────────────────────────────────────────
+    # -- Summary tables --------------------------------------------------------
     print("\n=== FS-Mol assay size summary (after filtering, >=32 molecules) ===")
     print(fsmol_stats_df.groupby("split")["n_exact"].describe().round(1))
 
     print("\n=== DrugOOD per-assay_id size summary ===")
     print(drugood_assay_df.groupby(["shift_type","internal_split"])["n_molecules"].describe().round(1))
 
-    # ── Figures ───────────────────────────────────────────────────────────────
+    # -- Figures ---------------------------------------------------------------
     print("\nGenerating figures...")
     plot_fig1a(fsmol_stats_df, drugood_assay_df)
     plot_fig1b(fsmol_stats_df, drugood_assay_df)

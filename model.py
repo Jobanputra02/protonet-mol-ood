@@ -1,4 +1,4 @@
-﻿"""
+"""
 Prototypical Network for Molecular Property Prediction
 =======================================================
 Encoders (choose one, pass to the head at construction time):
@@ -11,7 +11,7 @@ Heads (encoder-agnostic, work with any encoder above):
 
 Distance function: squared Euclidean (≡ cosine on L2-normalised unit sphere).
 
-To add a new encoder: implement forward(x) → (n, emb_dim) and pass it to
+To add a new encoder: implement forward(x) -> (n, emb_dim) and pass it to
 either head class. No changes to the head code are needed.
 """
 
@@ -59,8 +59,8 @@ def _encode_many(encoder: nn.Module, inputs, B: int, n: int) -> torch.Tensor:
     """
     Encode B*n molecules and reshape to (B, n, emb_dim).
     Works for both encoder types:
-      - ECFPEncoder:   inputs is Tensor(B, n, 2048)  → reshape → encode → reshape
-      - FSMolGNNEncoder: inputs is PyG Batch(B*n graphs) → encode → reshape
+      - ECFPEncoder:   inputs is Tensor(B, n, 2048)  -> reshape -> encode -> reshape
+      - FSMolGNNEncoder: inputs is PyG Batch(B*n graphs) -> encode -> reshape
     """
     if isinstance(inputs, torch.Tensor):
         D = inputs.shape[-1]
@@ -99,7 +99,7 @@ def euclidean_distance(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
     Returns:
         distances: (n, m) tensor of squared distances
     """
-    # Efficient computation: ||a - b||^2 = ||a||^2 + ||b||^2 - 2*a·b
+    # Efficient computation: ||a - b||^2 = ||a||^2 + ||b||^2 - 2*a-b
     n = a.size(0)
     m = b.size(0)
     a_sq = (a ** 2).sum(dim=1, keepdim=True).expand(n, m)   # (n, m)
@@ -110,7 +110,7 @@ def euclidean_distance(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
 
 
 def _sample_cov(x: torch.Tensor) -> torch.Tensor:
-    """Sample covariance of row vectors. x: (n, D) → (D, D) float32."""
+    """Sample covariance of row vectors. x: (n, D) -> (D, D) float32."""
     n = x.shape[0]
     if n <= 1:
         return torch.zeros(x.shape[1], x.shape[1], device=x.device, dtype=torch.float32)
@@ -131,12 +131,12 @@ def _mahalanobis_dists(
 
     Shrinkage per class k - exact FS-Mol paper values:
       λ_k = min(n_k / (n_k + 1), 0.1)
-      Σ_k = λ_k · cov(class_k) + (1 − λ_k) · cov(task) + 0.1 · I
-      d(q, k) = (q − μ_k)ᵀ Σ_k⁻¹ (q − μ_k)
+      Σ_k = λ_k - cov(class_k) + (1 - λ_k) - cov(task) + 0.1 - I
+      d(q, k) = (q - μ_k)ᵀ Σ_k⁻¹ (q - μ_k)
 
     All covariance ops run in float32 for numerical stability even under AMP.
     Precision matrix computed via torch.inverse (matches FS-Mol paper) so that
-    gradients flow through it during training — do NOT detach sigma.
+    gradients flow through it during training - do NOT detach sigma.
 
     Args:
         qry_emb:     (n_qry, D)
@@ -157,7 +157,7 @@ def _mahalanobis_dists(
         lam  = min(n_k / (n_k + 1), 0.1)   # FS-Mol paper: cap at 0.1
         sigma = lam * _sample_cov(cls_embs) + (1.0 - lam) * task_cov + 0.1 * I
         diff  = (qry_emb - protos[cls_idx].unsqueeze(0)).float()   # (n_qry, D)
-        # torch.inverse matches FS-Mol paper — gradients flow through the precision
+        # torch.inverse matches FS-Mol paper - gradients flow through the precision
         # matrix. Fall back to Euclidean for singular episodes (collapsed dimension).
         try:
             precision = torch.inverse(sigma)                          # (D, D)
@@ -177,7 +177,7 @@ class PrototypicalNetworkRegression(nn.Module):
     Kernel regression in learned embedding space (Nadaraya-Watson).
     Encoder-agnostic: pass an ECFPEncoder or FSMolGNNEncoder at construction.
 
-    pred(x_q) = Σ_i softmax(-d(f(x_q), f(x_i)) / τ) × y_i
+    pred(x_q) = Σ_i softmax(-d(f(x_q), f(x_i)) / τ) x y_i
     Loss: MSE.  τ is a learnable scalar (starts at 1.0).
     """
 
@@ -447,13 +447,12 @@ class PrototypicalNetworkClassification(nn.Module):
             return torch.tensor(0.0, device=logits.device, requires_grad=True), {"delta_auprc": float("nan")}
 
         # BCE over valid (non-degenerate) episodes, computed from logits.
-        #
         # Why from logits: the previous version squashed to a probability first and then
         # did `p.clamp(1e-7, 1-1e-7).log()`. clamp has ZERO gradient outside its bounds,
         # so once the softmax saturated - a prototype-distance gap of only ~20 under
         # fp16 AMP, ~90 in fp32 - a *confidently wrong* prediction produced no gradient
         # at all and the model could not recover. That is the signature of the runs that
-        # sat at BCE ~ 6.4 with dAUPRC = 0.000 (TASKS.md 2.8).
+        # sat at BCE ~ 6.4 with dAUPRC = 0.000.
         # binary_cross_entropy_with_logits is mathematically the same loss but uses the
         # log-sum-exp trick, so a confidently wrong prediction still yields a gradient of
         # magnitude 1. Predictions are unchanged; only the gradients are fixed.
@@ -505,8 +504,8 @@ class BOOMLayer(nn.Module):
 class FSMolGNNLayer(nn.Module):
     """
     One FS-Mol-faithful GNN layer:
-      1. Pre-Norm LayerNorm → PNA message passing → dropout → ReZero residual
-      2. Pre-Norm LayerNorm → BOOM FFN            → dropout → ReZero residual
+      1. Pre-Norm LayerNorm -> PNA message passing -> dropout -> ReZero residual
+      2. Pre-Norm LayerNorm -> BOOM FFN            -> dropout -> ReZero residual
 
     alpha_mp and alpha_boom are scalar parameters initialised to 1e-7 (ReZero).
     This allows gradients to flow through the residual path from the start of
@@ -633,12 +632,12 @@ class FSMolGNNEncoder(nn.Module):
     FS-Mol faithful GNN encoder with feature fusion.
 
     Architecture (matches FS-Mol paper exactly):
-      - Linear node projection: node_feat_dim → hidden_channels (128), NO bias
-      - num_layers × FSMolGNNLayer  (PNA + Pre-Norm LN + ReZero + BOOM FFN)
+      - Linear node projection: node_feat_dim -> hidden_channels (128), NO bias
+      - num_layers x FSMolGNNLayer  (PNA + Pre-Norm LN + ReZero + BOOM FFN)
       - CombinedGraphReadout over ALL intermediate node states:
-          cat(initial, layer_1, ..., layer_N)  →  (N_nodes, (num_layers+1)*128)
-          → weighted_mean + weighted_sum + max  →  512-dim graph embedding
-      - Feature fusion: cat(GNN_512, ECFP_2048, desc_42) → Linear(2602→1024) → ReLU → Linear(1024→512)
+          cat(initial, layer_1, ..., layer_N)  ->  (N_nodes, (num_layers+1)*128)
+          -> weighted_mean + weighted_sum + max  ->  512-dim graph embedding
+      - Feature fusion: cat(GNN_512, ECFP_2048, desc_42) -> Linear(2602->1024) -> ReLU -> Linear(1024->512)
       - NO L2 normalisation - paper uses raw FC output for Mahalanobis distance
 
     Edge format: 3-dim one-hot (SINGLE/DOUBLE/TRIPLE) from smiles_to_fsmol_graph().
@@ -699,6 +698,6 @@ class FSMolGNNEncoder(nn.Module):
         # Graph readout: (n_graphs, 512)
         gnn_emb = self.readout(node_repr, batch.batch, int(batch.num_graphs))
 
-        # Feature fusion: (n_graphs, 2602) → (n_graphs, 512)
+        # Feature fusion: (n_graphs, 2602) -> (n_graphs, 512)
         fused = torch.cat([gnn_emb, batch.ecfp, batch.descriptors], dim=-1)
         return self.fc(fused)

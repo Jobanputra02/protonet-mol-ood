@@ -1,4 +1,4 @@
-﻿"""
+"""
 Episode Construction for Prototypical Network Training
 =======================================================
 An "episode" is one few-shot task:
@@ -9,13 +9,13 @@ Three episode construction strategies (controlled by training_split):
     "random":      Support and query sampled randomly from assay.
                    Standard FS-Mol protocol. No structural separation.
     "scaffold":    Support from one set of Murcko scaffold groups, query from another.
-                   Fine-grained structural split — barely OOD (query→support Tanimoto
-                   only drops 0.494→0.437 vs random). Exists as a valid option but
+                   Fine-grained structural split - barely OOD (query->support Tanimoto
+                   only drops 0.494->0.437 vs random). Exists as a valid option but
                    similarity is preferred.
     "similarity":  Support and query separated by Butina fingerprint clustering
-                   (cutoff=SCAFFOLD_OOD_CUTOFF). Coarser than Murcko — collapses
+                   (cutoff=SCAFFOLD_OOD_CUTOFF). Coarser than Murcko - collapses
                    similar molecules into clusters, giving a real fingerprint-shift
-                   between support and query (0.494→0.345 at n=128).
+                   between support and query (0.494->0.345 at n=128).
                    This is the recommended OOD training mode.
 
 Falls back to random when the assay has too few groups to build a valid split.
@@ -187,7 +187,7 @@ def build_butina_groups(fingerprints: list, cutoff: float = 0.55) -> dict:
     return {ci: list(members) for ci, members in enumerate(clusters)}
 
 
-# Cutoff for shift-aware training episodes — aliased from config so train and eval always
+# Cutoff for shift-aware training episodes - aliased from config so train and eval always
 # use the same Butina cutoff (single source of truth: config.SCAFFOLD_OOD_CUTOFF).
 from config import SCAFFOLD_OOD_CUTOFF as SHIFT_AWARE_BUTINA_CUTOFF  # noqa: E402
 
@@ -274,7 +274,7 @@ class EpisodeSampler:
     """
     Samples one episode (support + query) from an AssayDataset.
 
-    training_split controls episode construction — see module docstring.
+    training_split controls episode construction - see module docstring.
     Falls back to random when the assay cannot yield a valid group-disjoint split.
     """
 
@@ -282,7 +282,7 @@ class EpisodeSampler:
         """
         Args:
             n_support: Fixed int OR list[int] to sample from per episode.
-                       e.g. 64 → always 64; [16, 32, 64, 128, 256] → drawn each episode.
+                       e.g. 64 -> always 64; [16, 32, 64, 128, 256] -> drawn each episode.
             n_query:   Number of molecules in the query set per episode.
         """
         self.n_support = n_support   # int or list[int]
@@ -308,7 +308,7 @@ class EpisodeSampler:
 
         Args:
             dataset:        AssayDataset to sample from.
-            training_split: "random" | "scaffold" | "similarity" — see module docstring.
+            training_split: "random" | "scaffold" | "similarity" - see module docstring.
             use_binary:     If True and dataset.binary_labels is not None, return
                             pre-binarised (0/1) labels instead of continuous labels.
 
@@ -370,9 +370,9 @@ class EpisodeSampler:
         """
         Group-disjoint support/query split.
 
-        "scaffold"  — uses the Murcko scaffold groups already computed at load time.
+        "scaffold"  - uses the Murcko scaffold groups already computed at load time.
                       Fine-grained; rarely separates chemically similar molecules.
-        "similarity" — builds Butina clusters (SHIFT_AWARE_BUTINA_CUTOFF) on the fly,
+        "similarity" - builds Butina clusters (SHIFT_AWARE_BUTINA_CUTOFF) on the fly,
                        giving a real fingerprint-shift between support and query.
                        Butina is O(n^2); a pool cap keeps memory bounded on large assays.
 
@@ -390,7 +390,7 @@ class EpisodeSampler:
             groups = dataset.scaffold_groups
             if len(groups) < 2:
                 return self._get_episode_indices_random(dataset, n_sup_target)
-        else:  # "similarity" — Butina fingerprint clustering
+        else:  # "similarity" - Butina fingerprint clustering
             pool_cap = max(4 * (n_sup_target + self.n_query), 1024)
             if n_total > pool_cap:
                 pool   = np.random.choice(n_total, size=pool_cap, replace=False)
@@ -424,7 +424,7 @@ class EpisodeSampler:
 
         The previous behaviour, `n_sup = min(n_support, n_total // 2)`, silently trained
         at support 32-63 while the run was labelled 64 - 58% of assays at n_support=64,
-        mean effective support 51.4. See TASKS.md 2.12.6.
+        mean effective support 51.4.
 
         For a list-valued n_support the size is drawn FIRST and the assay is then gated
         against THAT size, so a multi-size schedule admits an assay only for the draws
@@ -607,7 +607,7 @@ def stratified_context_indices(binary_labels, n_context: int, rng,
         it "matches training (median 50/50 episodes)"; that was wrong - episodic training
         samples support PROPORTIONALLY (StratifiedShuffleSplit in EpisodeSampler). Pick
         the mode through config.SUPPORT_SAMPLING, which both training and evaluation
-        read, rather than hardcoding it here. See TASKS.md 5.2.
+        read, rather than hardcoding it here.
 
     Falls back to uniform sampling when labels are missing or single-class.
     """
@@ -777,7 +777,7 @@ class FSMolEpisodeDataset(Dataset):
         raise RuntimeError(
             "Could not find a valid assay after 200 attempts. With skip-don't-shrink "
             "the support size is exact, so n_support must be small enough that some "
-            "assays can serve it (see TASKS.md 2.12.6).")
+            "assays can serve it.")
 
 
 # =============================================================================
@@ -1016,7 +1016,7 @@ class DrugOODEvalDataset:
             # Composition comes from config.SUPPORT_SAMPLING so that evaluation uses the
             # same rule as training. This used to be hardcoded balanced=True with a
             # comment claiming it "matches training (median 50/50 episodes)" - it did
-            # not: training samples proportionally. See TASKS.md 5.2.
+            # not: training samples proportionally.
             from config import SUPPORT_SAMPLING
             idx = stratified_context_indices(
                 self.context_binary, n_ctx, rng,

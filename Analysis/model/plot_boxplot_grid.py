@@ -1,4 +1,4 @@
-﻿"""
+"""
 Configurable per-assay boxplot
 ================================
 Shows the DISTRIBUTION of per-assay ΔAUPRC across the FS-Mol test set,
@@ -40,7 +40,7 @@ TRAIN_DISTANCE = "euclidean"        # "euclidean" | "mahalanobis"
 N_SUPPORT      = 64                 # int or list[int] used during training, e.g. [16, 32, 64]
 SEEDS          = [0, 1, 2]
 
-# Eval split is Butina@0.70 — fixed design choice (config.SCAFFOLD_OOD_CUTOFF).
+# Eval split is Butina@0.70 - fixed design choice (config.SCAFFOLD_OOD_CUTOFF).
 
 ECFP_HEADS = [
     # "ecfp_rf",
@@ -99,7 +99,7 @@ HEAD_SHORT  = {
 }
 SPLIT_SHORT = {"random": "rand", "scaffold": "scaf", "similarity": "sim", "size": "size"}
 
-# ── Load data: merge per-run emb CSV with the shared model-free ECFP baseline CSV ──
+# -- Load data: merge per-run emb CSV with the shared model-free ECFP baseline CSV --
 from config import make_run_tag   # noqa: E402
 base_csv = os.path.join(BASELINE_CSV_DIR, "fsmol_test.csv")
 base_df  = pd.read_csv(base_csv) if os.path.exists(base_csv) else None
@@ -127,7 +127,7 @@ if not dfs:
 combined = pd.concat(dfs, ignore_index=True)
 print(f"Loaded {len(dfs)} seed(s) for {run_tag}")
 
-# ── Per-assay means across seeds ─────────────────────────────────────────────
+# -- Per-assay means across seeds ---------------------------------------------
 # Average across seeds for each assay, then collect distribution across assays
 per_assay = (
     combined[combined["head"].isin(HEADS) & combined["split_type"].isin(EVAL_SPLITS)]
@@ -136,7 +136,7 @@ per_assay = (
     .reset_index()
 )
 
-# ── Layout ────────────────────────────────────────────────────────────────────
+# -- Layout --------------------------------------------------------------------
 n_splits = len(EVAL_SPLITS)
 n_heads  = len(HEADS)
 n_sizes  = len(SUPPORT_SIZES)
@@ -187,7 +187,7 @@ for ax, split in zip(axes, EVAL_SPLITS):
 
 axes[0].set_ylabel("ΔAUPRC (per assay)", fontsize=10)
 
-# ── Legend ────────────────────────────────────────────────────────────────────
+# -- Legend --------------------------------------------------------------------
 legend_handles = [
     mpatches.Patch(facecolor=HEAD_COLOR[h], alpha=0.75, label=HEAD_LABEL[h])
     for h in HEADS
@@ -206,7 +206,7 @@ fig.suptitle(
 
 plt.tight_layout()
 
-# ── Save ──────────────────────────────────────────────────────────────────────
+# -- Save ----------------------------------------------------------------------
 heads_tag  = "_".join(HEAD_SHORT[h] for h in HEADS)
 splits_tag = "_".join(SPLIT_SHORT[s] for s in EVAL_SPLITS)
 fname      = f"boxplot_{heads_tag}__{splits_tag}.png"

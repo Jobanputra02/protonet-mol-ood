@@ -1,5 +1,5 @@
 """
-Attention concentration vs support-set size  —  measurement M8 in TASKS.md.
+Attention concentration vs support-set size  -  measurement M8.
 ===========================================================================
 
 Answers the question from the 2026-10-12 supervision: **does the model fail to attend
@@ -15,10 +15,10 @@ For each support size it reports, per attention layer:
 
 How to read the result:
 
-  entropy_norm staying near 1.0 as n_support grows  →  attention is diffuse and the
+  entropy_norm staying near 1.0 as n_support grows  ->  attention is diffuse and the
       concern is real. That is the evidence for trying softmax_mode="ssmax"/"qassmax"
       ([DC-10]) or norm_position="post" ([DC-3]), which is the cheaper lever.
-  entropy_norm falling as n_support grows  →  the model already concentrates; a
+  entropy_norm falling as n_support grows  ->  the model already concentrates; a
       scalable softmax is not needed and we have a measurement that says so.
 
 Run an untrained model to see the architecture's bias at initialisation, and a trained
@@ -143,7 +143,7 @@ def main():
                              "layer": layer_name, **st})
 
     if not rows:
-        raise SystemExit("No attention stats recorded — is collect_attn_stats on?")
+        raise SystemExit("No attention stats recorded - is collect_attn_stats on?")
 
     df = pd.DataFrame(rows)
     summary = (df.groupby(["layer", "n_support"])

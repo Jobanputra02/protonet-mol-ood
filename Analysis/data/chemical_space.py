@@ -1,4 +1,4 @@
-﻿"""
+"""
 Chemical Space - FS-Mol vs DrugOOD
 ========================================
 ONE QUESTION: how chemically different are the FS-Mol (training) and DrugOOD
@@ -244,7 +244,7 @@ def run_molecular_properties(
     comparison.to_csv(out_csv)
     print(f"\nSaved -> {out_csv}")
 
-    # ── Violin figure: 4 properties × 4 datasets ──────────────────────────────
+    # -- Violin figure: 4 properties x 4 datasets ------------------------------
     fig, axes = plt.subplots(1, len(numeric_cols), figsize=(13, 5))
     dataset_order = list(datasets.keys())
     positions = np.arange(len(dataset_order))
@@ -270,7 +270,7 @@ def run_molecular_properties(
 
     n_shown = min(len(dfs[k]) for k in dfs)
     fig.suptitle(
-        f"Chemical Space Comparison (full dataset, n={n_shown:,}–{max(len(dfs[k]) for k in dfs):,})",
+        f"Chemical Space Comparison (full dataset, n={n_shown:,}-{max(len(dfs[k]) for k in dfs):,})",
         fontsize=11, y=1.02,
     )
     plt.tight_layout()
@@ -318,7 +318,7 @@ def run_tanimoto(fsmol_fps: np.ndarray, drugood_fps: np.ndarray, rng: np.random.
         ax.axvline(val, color=col, linestyle="--", linewidth=1.5)
     ax.yaxis.grid(True, linestyle="--", linewidth=0.6, alpha=0.5)
     ax.set_axisbelow(True)
-    ax.set_xlabel("Tanimoto Distance (1 − similarity)", fontsize=12)
+    ax.set_xlabel("Tanimoto Distance (1 - similarity)", fontsize=12)
     ax.set_ylabel("Density", fontsize=12)
     ax.set_title("Pairwise Tanimoto Distance Distributions", fontsize=13)
     ax.legend(fontsize=11)
@@ -373,7 +373,7 @@ def run_tsne(fsmol_fps: np.ndarray, drugood_fps: np.ndarray, rng: np.random.Rand
 if __name__ == "__main__":
     rng = np.random.RandomState(SEED)
 
-    # ── Load SMILES ───────────────────────────────────────────────────────────
+    # -- Load SMILES -----------------------------------------------------------
     print("Loading SMILES...")
     fsmol_train_smi   = load_fsmol_smiles(os.path.join(FSMOL_DIR, "train"))
     fsmol_test_smi    = load_fsmol_smiles(os.path.join(FSMOL_DIR, "test"))
